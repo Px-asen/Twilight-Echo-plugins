@@ -1479,6 +1479,58 @@
       "verified": true
     },
     {
+      "id": "com.twilightecho.tool.listen-together",
+      "name": "一起听",
+      "version": "1.4.2",
+      "description": "把房主的播放队列变成公共列表，跨设备同步曲目、播放状态与进度，支持本地与在线音源；房主可决定是否允许成员添加歌曲。",
+      "author": "DeepSeek",
+      "license": "MIT",
+      "type": [
+        "provider",
+        "ui",
+        "tool"
+      ],
+      "main": "index.mjs",
+      "apiVersion": 4,
+      "engines": {
+        "twilightEcho": ">=1.4.0"
+      },
+      "permissions": [
+        "network",
+        "player:observe",
+        "player:control",
+        "library:read",
+        "ui:inject",
+        "settings"
+      ],
+      "repository": "https://github.com/ReNishiki/twilight-echo-listen-together",
+      "homepage": "https://github.com/ReNishiki/twilight-echo-listen-together",
+      "contributes": {
+        "experiences": [
+          {
+            "id": "listen-together",
+            "name": "一起听",
+            "entry": "ui/index.html",
+            "bridgeVersion": 2,
+            "launch": "page"
+          }
+        ]
+      },
+      "sourceUrl": "https://github.com/ReNishiki/twilight-echo-listen-together/releases/download/v1.4.2/com.twilightecho.tool.listen-together-1.4.2.tep",
+      "checksumSha256": "ef39e615e24b509484e728eaba06a84f60d8571b1b2890a7be723d5a95435623",
+      "tags": [
+        "provider",
+        "ui",
+        "tool",
+        "listen-together",
+        "music",
+        "plugin",
+        "twilight-echo",
+        "community"
+      ],
+      "verified": false
+    },
+    {
       "id": "com.twilightecho.tool.wallpaper-engine",
       "name": "Wallpaper Engine 动态背景",
       "version": "3.0.2",

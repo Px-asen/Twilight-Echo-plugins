@@ -4,7 +4,8 @@
     "com.github.iris-sci.playlist-bridge": "https://github.com/IRIS-SCI/twilight-playlist-bridge",
     "com.twilightecho.tool.wallpaper-engine": "https://github.com/Sh1rotr1/twilight-echo-wallpaper-engine",
     "com.sh1rotr1.powerpulse": "https://github.com/Sh1rotr1/twilight-echo-powerpulse",
-    "com.mrwoods1692.provider.voicehub": "https://github.com/MrWoods1692/te-plugin-voicehub"
+    "com.mrwoods1692.provider.voicehub": "https://github.com/MrWoods1692/te-plugin-voicehub",
+    "com.twilightecho.tool.listen-together": "https://github.com/ReNishiki/twilight-echo-listen-together"
   },
   "history": {
     "com.github.iris-sci.playlist-bridge": {
@@ -22,6 +23,10 @@
     "com.twilightecho.tool.wallpaper-engine": {
       "version": "3.0.2",
       "checksumSha256": "2eedf852fac6d301ef1aad7c687c4476dcfdfcc2bc41d0ac5129f70f3ba225a7"
+    },
+    "com.twilightecho.tool.listen-together": {
+      "version": "1.4.2",
+      "checksumSha256": "ef39e615e24b509484e728eaba06a84f60d8571b1b2890a7be723d5a95435623"
     }
   },
   "plugins": [
@@ -65,6 +70,23 @@
       "tags": [
         "tool",
         "ui",
+        "community"
+      ]
+    },
+    {
+      "id": "com.twilightecho.tool.listen-together",
+      "version": "1.4.2",
+      "repository": "https://github.com/ReNishiki/twilight-echo-listen-together",
+      "sourceUrl": "https://github.com/ReNishiki/twilight-echo-listen-together/releases/download/v1.4.2/com.twilightecho.tool.listen-together-1.4.2.tep",
+      "checksumSha256": "ef39e615e24b509484e728eaba06a84f60d8571b1b2890a7be723d5a95435623",
+      "tags": [
+        "provider",
+        "ui",
+        "tool",
+        "listen-together",
+        "music",
+        "plugin",
+        "twilight-echo",
         "community"
       ]
     },
