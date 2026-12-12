@@ -117,7 +117,7 @@ export async function activate(context) {
       color: '#31c27c',
       description: 'QQ 音乐曲库',
       authType: 'qr',
-      loginInstructions: '请先在设置中确认免责声明，再使用 QQ 音乐 App 或手机 QQ 扫码并确认登录',
+      loginInstructions: '使用 QQ 音乐 App 或手机 QQ 扫码并确认登录',
       qrStatusCodes: { waiting: 66, scanned: 67, expired: 65, success: 0 },
       ...(context.twilight.qqmusicAuth?.officialLogin ? {
         loginExtraActions: [{
@@ -384,10 +384,6 @@ async function checkQrLogin(key, requestContext) {
   if (typeof key !== 'string' || !key.trim()) throw new Error('QQ 二维码 key 无效')
   const session = qrSessions.get(key.trim())
   if (!session) return { code: 65, message: '二维码不存在或已过期' }
-  if (Date.now() >= session.expiresAt) {
-    closeQrSession(key.trim())
-    return { code: 65, message: '二维码已过期' }
-  }
   if (session.state === 'success') {
     closeQrSession(key.trim())
     return { code: 0, message: '登录成功' }
@@ -397,9 +393,16 @@ async function checkQrLogin(key, requestContext) {
     closeQrSession(key.trim())
     return { code: 502, message }
   }
-  if (session.state === 'expired') {
+  if (session.state === 'expired' || (Date.now() >= session.expiresAt && !session.exchangePromise)) {
     closeQrSession(key.trim())
     return { code: 65, message: '二维码已过期' }
+  }
+  if (session.awaitingTicket) {
+    if (Date.now() >= session.awaitingTicket) {
+      closeQrSession(key.trim())
+      return { code: 502, message: QR_ERRORS.ticket }
+    }
+    return { code: 67, message: '正在接收登录凭据' }
   }
   if (session.state === 'scanned' || session.state === 'exchanging') {
     return { code: 67, message: session.state === 'scanned' ? '已扫描二维码' : '正在建立登录会话' }
@@ -502,7 +505,7 @@ async function callNativeMusicu(module, method, param, options = {}) {
     },
     REQUEST_TIMEOUT_MS
   )
-  if (!response.ok) throw new Error(`QQ 音乐请求失败（HTTP ${response.status}）`)
+  if (!response.ok) throw Object.assign(new Error(`QQ 音乐请求失败（HTTP ${response.status}）`), { httpStatus: response.status })
   const payload = parseJsonp(await response.text())
   const item = payload?.req_0
   const requestCode = item?.code == null ? 0 : Number(item.code)
@@ -519,7 +522,7 @@ async function callNativeMusicu(module, method, param, options = {}) {
       await clearRejectedNativeAuth(credential)
       throw expiredAuthError()
     }
-    throw new Error(`QQ 音乐业务错误 ${Number.isFinite(code) ? code : '未知'}`)
+    throw Object.assign(new Error(`QQ 音乐业务错误 ${Number.isFinite(code) ? code : '未知'}`), { businessCode: code })
   }
   return item.data && typeof item.data === 'object' ? item.data : {}
 }
@@ -972,7 +975,7 @@ async function consumeNativeQrEvents(queue, qrcodeId, ttlMs, onEvent) {
 
 function handleNativeQrEvent(key, event) {
   const session = qrSessions.get(key)
-  if (!session || ['success', 'failed', 'expired'].includes(session.state)) return
+  if (!session || session.exchangePromise || ['success', 'failed', 'expired'].includes(session.state)) return
   const type = String(event?.type || '')
     .trim()
     .toLowerCase()
@@ -985,7 +988,12 @@ function handleNativeQrEvent(key, event) {
     return
   }
   if (['cookies', 'authorized', 'login', 'success'].includes(type)) {
-    if (session.exchangePromise) return
+    // Approval and the ticket can arrive as separate notifications.
+    if (type !== 'cookies' && !extractNativeQrCredentials(event.payload)) {
+      session.awaitingTicket ||= Date.now() + 15000
+      return
+    }
+    session.awaitingTicket = null
     session.state = 'exchanging'
     session.exchangePromise = completeNativeQrLogin(session, event?.payload)
       .then(() => {
@@ -993,7 +1001,7 @@ function handleNativeQrEvent(key, event) {
         session.state = 'success'
         session.listener?.close()
       })
-      .catch((error) => handleNativeQrExchangeFailure(key, error))
+      .catch((error) => handleNativeQrExchangeFailure(session, error))
     return
   }
   if (['failed', 'loginfailed', 'error'].includes(type)) {
@@ -1008,8 +1016,23 @@ function handleNativeQrEvent(key, event) {
   }
 }
 
+const QR_ERRORS = {
+  ticket: '未收到完整的 QQ 音乐登录凭据，请获取新二维码并用 QQ 音乐 App 扫码',
+  login: 'QQ 音乐未能建立登录会话，请查看手机端提示后重新扫码',
+  profile: 'QQ 音乐账号验证失败，请检查网络后重新扫码',
+  save: '无法在本机保存 QQ 音乐登录信息，请检查存储空间后重试'
+}
+
+function temporaryQrError(error) {
+  return error?.httpStatus >= 500 || error?.name === 'AbortError' ||
+    /timed? ?out|timeout|超时|fetch failed|connection reset|网络连接/i.test(error?.message || '')
+}
+
 async function completeNativeQrLogin(session, payload) {
+  session.stage = 'ticket'
   const credentials = extractNativeQrCredentials(payload)
+  if (!credentials) throw new Error('Incomplete QR ticket')
+  session.stage = 'login'
   const exchanged = await callNativeMusicu(
     'music.login.LoginServer',
     'Login',
@@ -1030,12 +1053,15 @@ async function completeNativeQrLogin(session, payload) {
     encryptUin: findNestedValue(exchanged, ['encryptUin', 'encrypt_uin'])
   })
   if (!credential) throw new Error('QQ 音乐扫码未建立有效登录会话')
-  const profileData = await callNativeMusicu(
-    'music.UserInfo.userInfoServer',
-    'GetLoginUserInfo',
-    {},
-    { device: session.device, credential }
-  )
+  if (qrSessions.get(session.key) !== session) return
+  session.stage = 'profile'
+  const verify = () => callNativeMusicu('music.UserInfo.userInfoServer', 'GetLoginUserInfo', {},
+    { device: session.device, credential })
+  // Replay only the read, never the single-use ticket exchange.
+  const profileData = await verify().catch(error => {
+    if (qrSessions.get(session.key) !== session || !temporaryQrError(error)) throw error
+    return verify()
+  })
   const profile = mapNativeProfile(profileData, credential.musicid)
   const auth = {
     version: 2,
@@ -1045,7 +1071,9 @@ async function completeNativeQrLogin(session, payload) {
     updatedAt: new Date().toISOString()
   }
   if (qrSessions.get(session.key) !== session) throw abortError()
+  session.stage = 'save'
   await requireContext().settings.set(AUTH_KEY, auth)
+  if (qrSessions.get(session.key) !== session) return
   loginCache = {
     cookie: buildNativeAuthCookie(credential.musicid, credential.musickey),
     profile,
@@ -1057,22 +1085,23 @@ function extractNativeQrCredentials(payload) {
   const source = payload && typeof payload === 'object' ? payload : {}
   const cookies = source.cookies && typeof source.cookies === 'object' ? source.cookies : {}
   const uin = normalizeUin(
-    nativeCredentialValue(cookies.qqmusic_uin) ||
+    nativeCredentialValue(cookies.str_musicid) || nativeCredentialValue(source.str_musicid) ||
+      nativeCredentialValue(cookies.qqmusic_uin) ||
       nativeCredentialValue(cookies.uin) ||
       nativeCredentialValue(source.qqmusic_uin) ||
-      nativeCredentialValue(source.uin)
+      nativeCredentialValue(source.uin) || nativeCredentialValue(cookies.musicid) || nativeCredentialValue(source.musicid)
   )
   const musicKey =
     nativeCredentialValue(cookies.qqmusic_key) ||
     nativeCredentialValue(cookies.qm_keyst) ||
     nativeCredentialValue(source.qqmusic_key) ||
-    nativeCredentialValue(source.qm_keyst)
+    nativeCredentialValue(source.qm_keyst) || nativeCredentialValue(cookies.musickey) || nativeCredentialValue(source.musickey)
   const loginType = Number(
     nativeCredentialValue(cookies.tmeLoginType) ||
     nativeCredentialValue(source.tmeLoginType) ||
     nativeCredentialValue(source.loginType) || 6
   )
-  if (!uin || !musicKey) throw new Error('QQ 音乐扫码返回的登录凭据无效')
+  if (!uin || uin.length > 20 || !musicKey || /[;\r\n]/.test(musicKey)) return null
   return { uin, musicKey, loginType: loginType === 1 ? 1 : 6 }
 }
 
@@ -1096,18 +1125,21 @@ function buildNativeAuthCookie(uin, musicKey) {
   return `uin=${uin}; qqmusic_uin=${uin}; qqmusic_key=${key}; qm_keyst=${key}`
 }
 
-function handleNativeQrExchangeFailure(key, error) {
-  const session = qrSessions.get(key)
-  if (!session) return
+function handleNativeQrExchangeFailure(session, error) {
+  if (qrSessions.get(session.key) !== session) return
   session.state = 'failed'
-  session.errorMessage = 'QQ 音乐已确认扫码，但登录会话未建立，请刷新二维码后重试'
-  logWarn(`QQ native QR exchange failed: ${safeErrorMessage(error)}`)
+  const code = Number.isSafeInteger(error?.businessCode) ? `业务码 ${error.businessCode}`
+    : Number.isInteger(error?.httpStatus) ? `HTTP ${error.httpStatus}` : ''
+  const message = session.stage === 'login' && temporaryQrError(error)
+    ? '连接 QQ 音乐登录服务失败，请检查网络后重新扫码' : QR_ERRORS[session.stage]
+  session.errorMessage = code ? `${message}（${code}）` : message
+  logWarn(`QQ native QR exchange failed: ${session.stage} ${code || (temporaryQrError(error) ? 'network' : 'failed')}`)
   session.listener?.close()
 }
 
 function handleNativeQrListenerFailure(key, error) {
   const session = qrSessions.get(key)
-  if (!session || ['success', 'failed', 'expired'].includes(session.state)) return
+  if (!session || session.exchangePromise || ['success', 'failed', 'expired'].includes(session.state)) return
   session.state = 'failed'
   session.errorMessage = 'QQ 音乐二维码状态检查失败，请刷新二维码后重试'
   logWarn(`QQ native QR listener failed: ${safeErrorMessage(error)}`)
@@ -1226,7 +1258,9 @@ function parseNativeMqttPublish(packet) {
   let payload = {}
   if (payloadText) {
     try {
-      payload = JSON.parse(payloadText)
+      // QuickJS has no lossless reviver. Skip quoted strings, including escapes.
+      payload = JSON.parse(payloadText.replace(/"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+        token => /^\d{16,20}$/.test(token) ? `"${token}"` : token))
     } catch {
       throw new Error('QQ 音乐二维码状态数据无效')
     }

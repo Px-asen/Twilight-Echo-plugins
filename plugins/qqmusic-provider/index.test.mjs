@@ -379,7 +379,7 @@ test('saves versioned disclaimer consent without logging account data', async ()
   const result = await harness.handlers.get(SETTINGS_COMMAND)({ disclaimer: CONSENT_VERSION })
   assert.equal(harness.values.get('disclaimer').disclaimerVersion, CONSENT_VERSION)
   assert.equal(typeof harness.values.get('disclaimer').acceptedAt, 'string')
-  assert.match(result.message, /确认已保存/)
+  assert.match(result.message, /设置已保存。当前播放音质：自动/)
   assert.equal(result.form.fields[0].value, CONSENT_VERSION)
   assert.deepEqual(harness.logs, [['info', 'Registering QQ Music provider']])
 })
@@ -1241,7 +1241,7 @@ test('reports invalid native QR credentials instead of waiting forever', async (
       await flushAsync()
       assert.deepEqual(await harness.provider.current.checkQrLogin(qr.key), {
         code: 502,
-        message: 'QQ 音乐已确认扫码，但登录会话未建立，请刷新二维码后重试'
+        message: '未收到完整的 QQ 音乐登录凭据，请获取新二维码并用 QQ 音乐 App 扫码'
       })
       assert.deepEqual(await harness.provider.current.checkQrLogin(qr.key), {
         code: 65,
@@ -1253,6 +1253,72 @@ test('reports invalid native QR credentials instead of waiting forever', async (
       assert.equal(logText.includes('failed-qr'), false)
     })
   })
+})
+
+test('separates QR failures, never replays a ticket or logs private errors', async () => {
+  for (const [stage, message, reads] of [
+    ['login', /建立登录会话.*12345/, 0], ['profile', /账号验证.*12345/, 1],
+    ['save', /本机保存/, 1], ['retry', /登录成功/, 2], ['offline', /账号验证.*HTTP 503/, 2]
+  ]) {
+    const initial = nativeAuth()
+    const h = await startPlugin({ disclaimer: { disclaimerVersion: CONSENT_VERSION }, 'native-device': nativeDevice(), auth: initial })
+    const set = h.context.settings.set
+    h.context.settings.set = async (key, value) => {
+      if (stage === 'save' && key === 'auth') throw new Error('private-store-detail')
+      await set(key, value)
+    }
+    const png = Buffer.from('iVBORw0KGgo=', 'base64')
+    let logins = 0, profiles = 0
+    resetFakeMqtt({ events: [mqttQrEvent('stage', 'authorized', {}),
+      mqttQrEvent('stage', 'cookies', { str_musicid: '45678', musickey: 'private-ticket' })] })
+    await withWebSocket(FakeMqttWebSocket, () => withFetch(async (input, options) => {
+      const method = JSON.parse(options.body).req_0.method
+      if (method === 'Login') {
+        logins++
+        if (stage === 'login') return jsonResponse({ code: 12345 })
+        return musicuResponse({ musickey: 'private-key' })
+      }
+      if (method === 'GetLoginUserInfo') {
+        profiles++
+        if (stage === 'profile') return jsonResponse({ req_0: { code: 12345 } })
+        if (stage === 'offline' || (stage === 'retry' && profiles === 1)) return jsonResponse({}, 503)
+        return musicuResponse({ info: { nick: 'ok' } })
+      }
+      return nativeQrFetch('stage', png)(input, options)
+    }, async () => {
+      const qr = await h.provider.current.getQrLogin()
+      await flushAsync()
+      const result = await h.provider.current.checkQrLogin(qr.key)
+      assert.match(result.message, message)
+      assert.equal(result.code, stage === 'retry' ? 0 : 502)
+      assert.equal(logins, 1)
+      assert.equal(profiles, reads)
+      if (result.code !== 0) assert.equal(h.values.get('auth'), initial)
+      assert.doesNotMatch(JSON.stringify([h.logs, result]), /private-|45678/)
+    }))
+    await deactivate()
+  }
+})
+
+test('closing the scan channel cannot cancel an exchange already in progress', async () => {
+  const h = await startPlugin({ disclaimer: { disclaimerVersion: CONSENT_VERSION }, 'native-device': nativeDevice() })
+  resetFakeMqtt({ events: [mqttQrEvent('close', 'cookies', { uin: '45678', qqmusic_key: 'ticket' })] })
+  let finish
+  await withWebSocket(FakeMqttWebSocket, () => withFetch(async (input, options) => {
+    const method = JSON.parse(options.body).req_0.method
+    if (method === 'Login') return new Promise(resolve => { finish = resolve })
+    if (method === 'GetLoginUserInfo') return musicuResponse({ info: { nick: 'ok' } })
+    return nativeQrFetch('close', Buffer.from('iVBORw0KGgo=', 'base64'))(input, options)
+  }, async () => {
+    const qr = await h.provider.current.getQrLogin()
+    await flushAsync()
+    FakeMqttWebSocket.instances[0].close()
+    await flushAsync()
+    assert.equal((await h.provider.current.checkQrLogin(qr.key)).message, '正在建立登录会话')
+    finish(musicuResponse({ musickey: 'valid' }))
+    await flushAsync()
+    assert.equal((await h.provider.current.checkQrLogin(qr.key)).code, 0)
+  }))
 })
 
 test('shows a phone-side login rejection as a failure rather than an expired QR', async () => {
@@ -1473,6 +1539,10 @@ test('loads user playlists and song details with private QQ session headers', as
       }
       if (body.req_0.method === 'GetLoginUserInfo')
         return musicuResponse({ info: { nick: '测试用户' } })
+      if (body.req_0.method === 'CgiGetPlaylistFavInfo') {
+        assert.equal(body.req_0.param.uin, 'encrypted-uin')
+        return musicuResponse({ v_list: [] })
+      }
       assert.equal(body.req_0.method, 'CgiGetDiss')
       if (body.req_0.param.dirid === 201) {
         assert.equal(body.req_0.param.enc_host_uin, 'encrypted-uin')
@@ -1505,7 +1575,9 @@ test('loads user playlists and song details with private QQ session headers', as
       assert.equal(tracks[0].id, 'qq:mid-1')
       assert.equal(tracks[0].providerMediaId, 'media-1')
       assert.equal(likedTracks[0].id, 'qq:liked-1')
-      assert.equal(requests.length, 4)
+      assert.deepEqual(requests.map(({ body }) => body.req_0.method),
+        ['GetPlaylistByUin', 'GetLoginUserInfo', 'CgiGetPlaylistFavInfo', 'CgiGetDiss', 'CgiGetDiss'])
+      assert.equal(harness.logs.some(([level]) => level === 'warn'), false)
       assert.equal((await harness.provider.current.getProfile()).nickname, '测试用户')
     }
   )
@@ -1570,6 +1642,7 @@ test('uses quality fallback and serves playback through the local Range proxy', 
         })
       }
       if (url === 'http://dl.stream.qqmusic.qq.com/audio.mp3') {
+        if (options.headers.Range === 'bytes=0-0') return new Response('a', { status: 206 })
         streamRequests += 1
         return new Response(Buffer.from('audio-data'), {
           status: 206,
@@ -1664,6 +1737,7 @@ test('refreshes one expired upstream stream URL and rejects invalid proxy tokens
         })
       }
       if (url.startsWith('https://stream.example/')) {
+        if (options.headers.Range === 'bytes=0-0') return new Response('a', { status: 206 })
         streamCalls += 1
         if (streamCalls === 1) return new Response('', { status: 403 })
         return new Response(Buffer.from('fresh-audio'), {

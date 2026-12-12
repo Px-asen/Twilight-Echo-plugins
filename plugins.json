@@ -510,7 +510,7 @@
     {
       "id": "com.twilightecho.provider.qqmusic",
       "name": "QQ 音乐音源",
-      "version": "0.4.4",
+      "version": "0.4.5",
       "description": "QQ 音乐每日推荐、巅峰飙升榜、热歌榜与精选歌单，支持歌手主页、专辑、搜索、歌词、官方窗口登录和用户歌单。",
       "author": "Px-asen",
       "license": "Apache-2.0",
@@ -553,8 +553,8 @@
       },
       "repository": "https://github.com/Px-asen/Twilight-Echo-plugins",
       "homepage": "https://github.com/Px-asen/Twilight-Echo-plugins",
-      "sourceUrl": "packages/com.twilightecho.provider.qqmusic-0.4.4.tep",
-      "checksumSha256": "218b8548add115462164197547c4e6e34817f4460d87017497aa6106a4d87e27",
+      "sourceUrl": "packages/com.twilightecho.provider.qqmusic-0.4.5.tep",
+      "checksumSha256": "f4a29a08a22c991d78b501d638e423cef5493b374046ae7fdaa4e7746722621a",
       "tags": [
         "provider",
         "ui",

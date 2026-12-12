@@ -30,9 +30,7 @@ test('Android completes a QQ Music app login with a long account ID without BigI
   const properties = Buffer.concat([Buffer.from([0x26]), text('type'), text('cookies')])
   const event = packet(0x30, Buffer.concat([
     text('management.qrcode_login/android-qr'), Buffer.from([properties.length]), properties,
-    Buffer.from(JSON.stringify({ cookies: {
-      qqmusic_uin: { value: uin }, qqmusic_key: { value: 'qr-ticket' }, tmeLoginType: { value: '1' }
-    } }))
+    Buffer.from(`{"cookies":{"qqmusic_uin":{"value":${uin}},"qqmusic_key":{"value":"qr-ticket-${uin}"},"tmeLoginType":{"value":"1"}}}`)
   ]))
   const harness = await createHarness(ROOT, {
     settings: { disclaimer: { disclaimerVersion: 'qqmusic-v1' } },
@@ -49,6 +47,7 @@ test('Android completes a QQ Music app login with a long account ID without BigI
         case 'CreateQRCode': data = { qrcodeID: 'android-qr', qrcode: 'iVBORw0KGgo=', expiresIn: 180 }; break
         case 'Login':
           assert.match(raw, new RegExp(`"musicid":${uin}[,}]`))
+          assert.equal(body.req_0.param.token, `qr-ticket-${uin}`)
           assert.equal(body.comm.tmeLoginType, 6)
           data = { musicid: Number(uin), str_musicid: uin, musickey: 'account-key' }
           break
