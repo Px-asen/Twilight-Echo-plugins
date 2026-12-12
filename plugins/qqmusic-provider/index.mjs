@@ -2043,9 +2043,49 @@ async function getLyrics(track, requestContext) {
   if (!songmid) return { lyrics: null, translatedLyrics: null, wordLyrics: null }
   const auth = await readAuth()
   const songid = trackSongId(track)
-  let primary = null
+  const headers = {
+    Referer: QQ_MUSICU_REFERER,
+    Origin: 'https://y.qq.com',
+    ...(auth ? { Cookie: auth.cookie } : {})
+  }
   try {
-    primary = await fetchJson(
+    // trans_t is a revision, not a request for translations. Ask for both tracks in one call.
+    const response = await fetchJson(
+      NATIVE_MUSICU_URL,
+      {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          req_0: {
+            module: 'music.musichallSong.PlayLyricInfo',
+            method: 'GetPlayLyricInfo',
+            param: {
+              songMID: songmid,
+              songID: Number(songid || 0),
+              trans: 1,
+              trans_t: 0,
+              roma_t: 0,
+              qrc_t: 0,
+              crypt: 2,
+              lrc_t: 0,
+              interval: 0
+            }
+          },
+          loginUin: auth?.uin || '',
+          comm: { ct: 24, cv: 0, format: 'json', uin: auth?.uin || 0 }
+        }),
+        signal: requestSignal(requestContext)
+      },
+      requestContext
+    )
+    const lyrics = normalizeLyrics(response?.req_0?.data || response?.PlayLyricInfo?.data || response)
+    if (lyrics.lyrics) return lyrics
+  } catch (error) {
+    if (requestSignal(requestContext)?.aborted || error?.name === 'AbortError') throw error
+    logWarn(`QQ lyric primary request failed: ${safeErrorMessage(error)}`)
+  }
+  try {
+    const fallback = await fetchJson(
       buildUrl('https://c.y.qq.com', '/lyric/fcgi-bin/fcg_query_lyric_new.fcg', {
         format: 'json',
         nobase64: 1,
@@ -2060,57 +2100,15 @@ async function getLyrics(track, requestContext) {
         inCharset: 'utf-8',
         outCharset: 'utf-8'
       }),
-      { headers: auth ? { Cookie: auth.cookie } : {}, signal: requestSignal(requestContext) },
+      { headers, signal: requestSignal(requestContext) },
       requestContext
     )
+    return normalizeLyrics(fallback?.data || fallback?.response || fallback)
   } catch (error) {
     if (requestSignal(requestContext)?.aborted || error?.name === 'AbortError') throw error
-    logWarn(`QQ lyric primary request failed: ${safeErrorMessage(error)}`)
+    logWarn(`QQ lyric fallback request failed: ${safeErrorMessage(error)}`)
+    return normalizeLyrics(null)
   }
-  let normalized = normalizeLyrics(primary?.data || primary?.response || primary)
-  if (!normalized.lyrics) {
-    try {
-      const fallback = await fetchJson(
-        'https://u.y.qq.com/cgi-bin/musicu.fcg',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Referer: 'https://y.qq.com/portal/player.html',
-            Origin: 'https://y.qq.com',
-            ...(auth ? { Cookie: auth.cookie } : {})
-          },
-          body: JSON.stringify({
-            req_0: {
-              module: 'music.musichallSong.PlayLyricInfo',
-              method: 'GetPlayLyricInfo',
-              param: {
-                songMID: songmid,
-                songID: Number(songid || 0),
-                trans_t: 0,
-                roma_t: 0,
-                qrc_t: 0,
-                crypt: 2,
-                lrc_t: 0,
-                interval: 0
-              }
-            },
-            loginUin: auth?.uin || '',
-            comm: { ct: 24, cv: 0, format: 'json', uin: auth?.uin || 0 }
-          }),
-          signal: requestSignal(requestContext)
-        },
-        requestContext
-      )
-      normalized = normalizeLyrics(
-        fallback?.req_0?.data || fallback?.PlayLyricInfo?.data || fallback
-      )
-    } catch (error) {
-      if (requestSignal(requestContext)?.aborted || error?.name === 'AbortError') throw error
-      logWarn(`QQ lyric fallback request failed: ${safeErrorMessage(error)}`)
-    }
-  }
-  return normalized
 }
 
 async function getPlaybackUrl(track, options = {}, requestContext) {
@@ -2878,6 +2876,10 @@ function normalizeLyrics(payload) {
   const source = payload && typeof payload === 'object' ? payload : {}
   const lyrics = decodeLyric(source.lyric || source.lrc || source.lyricText)
   const translatedLyrics = decodeLyric(source.trans || source.translated || source.transLyric)
+    .split(/\r?\n/)
+    .filter((line) => !/^(?:\[\d+:\d+(?:[.:]\d+)?\])+\s*\/\/\s*$/.test(line.trim()))
+    .join('\n')
+    .trim()
   return {
     lyrics: lyrics || null,
     translatedLyrics: translatedLyrics || null,

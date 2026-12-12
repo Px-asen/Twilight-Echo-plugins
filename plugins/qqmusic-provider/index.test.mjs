@@ -1583,29 +1583,55 @@ test('loads user playlists and song details with private QQ session headers', as
   )
 })
 
-test('falls back from legacy lyric endpoint and requests plaintext LRC from Musicu', async () => {
+test('requests translated and original plaintext LRC together from Musicu', async () => {
   const harness = await startPlugin({ disclaimer: { disclaimerVersion: CONSENT_VERSION } })
   let calls = 0
   await withFetch(
     async (input, options) => {
       calls += 1
-      if (String(input).includes('/lyric/fcgi-bin')) return jsonResponse({ code: -1, lyric: '' })
+      assert.equal(String(input), 'https://u.y.qq.com/cgi-bin/musicu.fcg')
       const body = JSON.parse(options.body)
       assert.equal(body.req_0.module, 'music.musichallSong.PlayLyricInfo')
       assert.equal(body.req_0.method, 'GetPlayLyricInfo')
       assert.equal(body.req_0.param.crypt, 2)
+      assert.equal(body.req_0.param.songMID, 'mid-1')
+      assert.equal(body.req_0.param.songID, 2635602)
+      assert.equal(body.req_0.param.trans, 1)
       return jsonResponse({
-        req_0: { data: { lyric: '[00:01.00]歌词', trans: '[00:01.00]translation' } }
+        req_0: { data: { lyric: '[00:01.00]歌词', trans: '[00:00.00]//\r\n[00:01.00]translation' } }
       })
     },
     async () => {
-      const result = await harness.provider.current.getLyrics({ id: 'qq:mid-1' })
-      assert.equal(calls, 2)
+      const result = await harness.provider.current.getLyrics({ id: 'qq:mid-1', providerSongId: '2635602' })
+      assert.equal(calls, 1)
       assert.deepEqual(result, {
         lyrics: '[00:01.00]歌词',
         translatedLyrics: '[00:01.00]translation',
         wordLyrics: null
       })
+    }
+  )
+})
+
+test('keeps original-only lyrics and falls back to the player endpoint on missing Musicu lyrics', async () => {
+  const harness = await startPlugin({ disclaimer: { disclaimerVersion: CONSENT_VERSION } })
+  const lyric = '[00:01.00]Original'
+  let calls = 0
+  await withFetch(
+    async (input, options) => {
+      calls++
+      if (calls === 1) return musicuResponse({ lyric, trans: '' })
+      if (calls === 2) return musicuResponse({ lyric: '', trans: 'unpaired' })
+      assert.equal(input.searchParams.get('songmid'), 'mid-2')
+      assert.equal(options.headers.Referer, 'https://y.qq.com/portal/player.html')
+      return jsonResponse({ lyric: Buffer.from(lyric).toString('base64') })
+    },
+    async () => {
+      const originalOnly = { lyrics: lyric, translatedLyrics: null, wordLyrics: null }
+      assert.deepEqual(await harness.provider.current.getLyrics({ id: 'qq:mid-1' }), originalOnly)
+      assert.equal(calls, 1)
+      assert.deepEqual(await harness.provider.current.getLyrics({ id: 'qq:mid-2' }), originalOnly)
+      assert.equal(calls, 3)
     }
   )
 })
