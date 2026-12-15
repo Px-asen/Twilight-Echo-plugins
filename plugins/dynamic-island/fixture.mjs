@@ -1,10 +1,9 @@
+// Effective defaults for the overlay fields the plugin lets users edit.
 export const DEFAULT_CONFIG = {
   appearance: {
     backgroundColor: '#000000',
     backgroundOpacity: 100,
     textColor: '#ffffff',
-    accentColor: '#ff8fb6',
-    accentSource: 'custom',
     visualizerColor: '#a89de3',
     fontScale: 100,
     collapsedRadius: 25,
@@ -12,7 +11,7 @@ export const DEFAULT_CONFIG = {
     audioReactive: true
   },
   layout: {
-    collapsedWidth: 250,
+    collapsedWidth: 212,
     collapsedHeight: 48,
     expandedWidth: 430,
     anchor: 'center',
@@ -21,18 +20,14 @@ export const DEFAULT_CONFIG = {
     display: 'main-window'
   },
   components: {
-    collapsedContent: 'artwork',
     cover: true,
     visualizer: true,
     lyric: true,
     progress: true,
     time: true,
-    favorite: true,
-    skip: true,
-    volume: true
+    skip: true
   },
   behavior: {
-    expandTrigger: 'hover',
     collapseDelayMs: 420,
     motion: 'normal',
     visibility: 'always'

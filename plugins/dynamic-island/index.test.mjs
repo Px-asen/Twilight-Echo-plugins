@@ -56,7 +56,7 @@ test('activation registers the player button and live DIY settings panel', async
     assert.equal(form.kind, 'settings-form')
     const result = await commands.get(SAVE_SETTINGS_COMMAND)({
       'layout.expandedWidth': '500',
-      'components.volume': 'false'
+      'components.lyric': 'false'
     })
     assert.equal(result.form.fields.find((field) => field.key === 'layout.expandedWidth').value, '500')
     assert.equal(settings.get('config').layout.expandedWidth, 500)
