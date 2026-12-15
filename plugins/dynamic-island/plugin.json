@@ -1,7 +1,7 @@
 {
   "id": "com.bad0rang3.dynamic-island",
   "name": "灵动岛",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "在屏幕顶部显示可自定义、随音乐律动的灵动岛播放器。",
   "author": "Bad0RANG3",
   "license": "Apache-2.0",

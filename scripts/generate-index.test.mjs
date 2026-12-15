@@ -71,10 +71,12 @@ test('packs and indexes declarative themes with their stylesheet and icon', asyn
   const index = await generatePluginIndex({ repoRoot: root, write: true })
   assert.equal(index.plugins[0].id, themeManifest.id)
   assert.deepEqual(index.plugins[0].tags, ['theme'])
-  const tar = process.platform === 'win32' ? 'C:/Windows/System32/tar.exe' : 'tar'
+  const zipReader = process.platform === 'win32' ? 'C:/Windows/System32/tar.exe' : 'unzip'
+  const readArgs = (archive, file) =>
+    process.platform === 'win32' ? ['-xOf', archive, file] : ['-p', archive, file]
   const archive = join(root, 'packages', `${themeManifest.id}-${themeManifest.version}.tep`)
   for (const file of ['theme.css', 'icons/theme.svg']) {
-    const { stdout } = await promisify(execFile)(tar, ['-xOf', archive, file])
+    const { stdout } = await promisify(execFile)(zipReader, readArgs(archive, file))
     assert.equal(stdout, await readFile(join(pluginDir, file), 'utf8'))
   }
   await generatePluginIndex({ repoRoot: root, validateOnly: true })

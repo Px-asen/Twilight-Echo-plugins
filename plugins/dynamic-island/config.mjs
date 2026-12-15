@@ -31,18 +31,11 @@ export const DIY_FIELDS = [
   { section: 'appearance', name: 'textColor', label: '文字颜色', spec: COLOR },
   {
     section: 'appearance',
-    name: 'accentSource',
-    label: '强调色来源',
-    spec: select(['custom', '自定义颜色'], ['cover', '跟随封面主色'])
-  },
-  {
-    section: 'appearance',
-    name: 'accentColor',
-    label: '强调色',
-    description: '用于收藏、音量与频谱发光；跟随封面时作为无歌曲时的备用色',
+    name: 'visualizerColor',
+    label: '频谱回退颜色',
+    description: '有封面时频谱取自封面模糊像素色，无封面或取色失败时使用此颜色',
     spec: COLOR
   },
-  { section: 'appearance', name: 'visualizerColor', label: '频谱颜色', spec: COLOR },
   { section: 'appearance', name: 'fontScale', label: '文字大小', spec: range(80, 130, '%') },
   {
     section: 'appearance',
@@ -55,8 +48,8 @@ export const DIY_FIELDS = [
   {
     section: 'appearance',
     name: 'audioReactive',
-    label: '封面随音乐律动',
-    description: '封面根据实时音量轻微缩放与发光',
+    label: '频谱随音乐律动',
+    description: '与「实时频谱」同时开启时显示律动频谱；任一关闭即隐藏',
     spec: TOGGLE
   },
   {
@@ -87,18 +80,12 @@ export const DIY_FIELDS = [
     label: '显示屏幕',
     spec: select(['main-window', '跟随主窗口所在屏幕'], ['primary', '主显示器'])
   },
-  {
-    section: 'components',
-    name: 'collapsedContent',
-    label: '收起时显示',
-    spec: select(['artwork', '封面与频谱'], ['track', '歌名与歌手'], ['lyric', '当前歌词'])
-  },
   { section: 'components', name: 'cover', label: '封面', spec: TOGGLE },
   {
     section: 'components',
     name: 'visualizer',
-    label: '频谱',
-    description: '关闭后停止采样音频数据，更省资源',
+    label: '实时频谱',
+    description: '在封面旁显示律动频谱，需同时开启「频谱随音乐律动」；收起时还需开启封面',
     spec: TOGGLE
   },
   { section: 'components', name: 'lyric', label: '展开时显示歌词', spec: TOGGLE },
@@ -110,15 +97,7 @@ export const DIY_FIELDS = [
     description: '需同时开启进度条',
     spec: TOGGLE
   },
-  { section: 'components', name: 'favorite', label: '收藏按钮', spec: TOGGLE },
   { section: 'components', name: 'skip', label: '上一首 / 下一首', spec: TOGGLE },
-  { section: 'components', name: 'volume', label: '音量按钮', spec: TOGGLE },
-  {
-    section: 'behavior',
-    name: 'expandTrigger',
-    label: '展开方式',
-    spec: select(['hover', '鼠标悬停展开'], ['click', '点击展开'])
-  },
   {
     section: 'behavior',
     name: 'collapseDelayMs',

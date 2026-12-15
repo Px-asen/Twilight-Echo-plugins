@@ -7,47 +7,7 @@ import {
   buildDiyForm,
   parseDiyValues
 } from './config.mjs'
-
-export const DEFAULT_CONFIG = {
-  appearance: {
-    backgroundColor: '#000000',
-    backgroundOpacity: 100,
-    textColor: '#ffffff',
-    accentColor: '#ff8fb6',
-    accentSource: 'custom',
-    visualizerColor: '#a89de3',
-    fontScale: 100,
-    collapsedRadius: 25,
-    expandedRadius: 58,
-    audioReactive: true
-  },
-  layout: {
-    collapsedWidth: 250,
-    collapsedHeight: 48,
-    expandedWidth: 430,
-    anchor: 'center',
-    offsetX: 0,
-    offsetY: 12,
-    display: 'main-window'
-  },
-  components: {
-    collapsedContent: 'artwork',
-    cover: true,
-    visualizer: true,
-    lyric: true,
-    progress: true,
-    time: true,
-    favorite: true,
-    skip: true,
-    volume: true
-  },
-  behavior: {
-    expandTrigger: 'hover',
-    collapseDelayMs: 420,
-    motion: 'normal',
-    visibility: 'always'
-  }
-}
+import { DEFAULT_CONFIG } from './fixture.mjs'
 
 test('DIY form covers every config value in four live, resettable groups', () => {
   const form = buildDiyForm(DEFAULT_CONFIG)
@@ -66,6 +26,20 @@ test('DIY form covers every config value in four live, resettable groups', () =>
   )
 })
 
+test('DIY form omits legacy controls the compact island does not honor', () => {
+  const keys = new Set(buildDiyForm(DEFAULT_CONFIG).fields.map((field) => field.key))
+  for (const key of [
+    'appearance.accentColor',
+    'appearance.accentSource',
+    'components.collapsedContent',
+    'components.favorite',
+    'components.volume',
+    'behavior.expandTrigger'
+  ]) {
+    assert.equal(keys.has(key), false, key)
+  }
+})
+
 test('form values parse into a typed patch without accepting unknown keys', () => {
   const patch = parseDiyValues(DEFAULT_CONFIG, {
     'appearance.audioReactive': 'false',
@@ -73,15 +47,17 @@ test('form values parse into a typed patch without accepting unknown keys', () =
     'layout.expandedWidth': '500',
     'layout.offsetX': '',
     'behavior.collapseDelayMs': 'abc',
-    'components.volume': 'false',
+    'components.lyric': 'false',
+    'components.favorite': 'false',
     'unknown.key': 'x'
   })
   assert.equal(patch.appearance.audioReactive, false)
-  assert.equal(patch.appearance.accentColor, '#123456')
   assert.equal(patch.layout.expandedWidth, 500)
   assert.equal(patch.layout.offsetX, 0)
   assert.equal(patch.behavior.collapseDelayMs, 420)
-  assert.equal(patch.components.volume, false)
+  assert.equal(patch.components.lyric, false)
+  assert.equal('accentColor' in patch.appearance, false)
+  assert.equal('favorite' in patch.components, false)
   assert.equal('unknown' in patch, false)
 })
 
