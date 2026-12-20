@@ -175,6 +175,8 @@ export async function activate(context) {
     getLyrics,
     fetchPlaylistTracks,
     fetchUserLibrary,
+    isTrackLiked,
+    likeTrack,
     checkLogin,
     getProfile,
     logout,
@@ -1073,6 +1075,7 @@ async function completeNativeQrLogin(session, payload) {
   if (qrSessions.get(session.key) !== session) throw abortError()
   session.stage = 'save'
   await requireContext().settings.set(AUTH_KEY, auth)
+  playlistCache.clear()
   if (qrSessions.get(session.key) !== session) return
   loginCache = {
     cookie: buildNativeAuthCookie(credential.musicid, credential.musickey),
@@ -1939,6 +1942,54 @@ async function collectPlaylistPages(fetchPage, label) {
   return all
 }
 
+function favoriteTrack(value) {
+  if (typeof value === 'object' && value?.id?.startsWith('qq:')) return value
+  const id = String(value ?? '').trim()
+  if (!id) throw new Error('QQ 音乐歌曲 ID 为空')
+  return { id: id.startsWith('qq:') ? id : `qq:${id}` }
+}
+
+function sameFavorite(a, b) {
+  return a.id === b.id || Boolean(trackSongId(a) && trackSongId(a) === trackSongId(b))
+}
+
+async function isTrackLiked(value, requestContext) {
+  const track = favoriteTrack(value)
+  await assertConsent()
+  await requireAuth()
+  const songs = await fetchPlaylistTracks('liked', false, requestContext)
+  return songs.some(song => sameFavorite(song, track))
+}
+
+async function likeTrack(value, like, requestContext) {
+  await assertConsent()
+  const auth = await requireAuth()
+  if (typeof like !== 'boolean') throw new Error('QQ 音乐喜欢状态无效')
+  const track = favoriteTrack(value)
+  const cached = playlistCache.get('liked')
+  const known = cached?.tracks.find(song => sameFavorite(song, track))
+  const options = { device: auth.device, credential: auth.credential, requestContext }
+  let songId = Number(trackSongId(known) || trackSongId(track))
+  let type = Number(known?.providerSongType ?? track.providerSongType ?? 0)
+  // Cached queue entries may only retain the MID, not the numeric song ID required for writes.
+  if (!songId) {
+    const mid = trackSongmid(track)
+    const detail = await callNativeMusicu('music.pf_song_detail_svr', 'get_song_detail_yqq', { song_mid: mid }, options)
+    const info = detail.track_info
+    if (!info || info.mid !== mid) throw new Error('无法确认 QQ 音乐歌曲 ID')
+    songId = Number(info.id)
+    type = Number(info.type ?? 0)
+  }
+  if (!Number.isSafeInteger(songId) || songId <= 0) throw new Error('QQ 音乐歌曲 ID 无效')
+  const songType = type === 0 || type === 1 ? 0 : [5, 111, 112, 113].includes(type) ? type : 1
+  const result = await callNativeMusicu('music.musicasset.PlaylistDetailWrite', like ? 'AddSonglist' : 'DelSonglist', {
+    dirId: 201, tid: 0, bFmtUtf8: true, v_songInfo: [{ songId, songType }]
+  }, options)
+  if (result.retCode !== 0 && result.retCode !== '0') throw new Error('QQ 音乐未确认更新“我喜欢”，请稍后重试')
+  playlistCache.delete('liked')
+  return true
+}
+
 async function fetchPlaylistTracks(playlistId, force = false, requestContext) {
   await assertConsent()
   const id = normalizePlaylistId(playlistId)
@@ -2618,6 +2669,7 @@ function mapTrack(item) {
     streamUrl: null,
     bpm: undefined,
     providerSongId: songid || undefined,
+    ...(item.type != null ? { providerSongType: Number(item.type) } : {}),
     ...(mediaMid ? { providerMediaId: mediaMid } : {})
   }
 }

@@ -27,6 +27,8 @@ function packet(type, body) {
 test('Android completes a QQ Music app login with a long account ID without BigInt', async () => {
   const uin = '1152921504606846977'
   const requests = []
+  let liked = true
+  let rejectWrite = false
   const properties = Buffer.concat([Buffer.from([0x26]), text('type'), text('cookies')])
   const event = packet(0x30, Buffer.concat([
     text('management.qrcode_login/android-qr'), Buffer.from([properties.length]), properties,
@@ -56,6 +58,22 @@ test('Android completes a QQ Music app login with a long account ID without BigI
           assert.equal(body.comm.tmeLoginType, 1)
           data = { info: { nick: 'Android 用户' } }
           break
+        case 'CgiGetDiss':
+          assert.equal(body.req_0.param.dirid, 201)
+          data = { songlist: liked ? [{ mid: 'demo', id: 77, type: 1 }] : [] }
+          break
+        case 'get_song_detail_yqq':
+          assert.equal(body.req_0.module, 'music.pf_song_detail_svr')
+          assert.equal(body.req_0.param.song_mid, 'demo')
+          data = { track_info: { mid: 'demo', id: 77, type: 0 } }
+          break
+        case 'AddSonglist':
+        case 'DelSonglist':
+          assert.equal(body.req_0.module, 'music.musicasset.PlaylistDetailWrite')
+          assert.deepEqual(body.req_0.param, { dirId: 201, tid: 0, bFmtUtf8: true, v_songInfo: [{ songId: 77, songType: 0 }] })
+          if (!rejectWrite) liked = body.req_0.method === 'AddSonglist'
+          data = { retCode: rejectWrite ? 1 : 0 }
+          break
         default: assert.fail(`Unexpected method: ${body.req_0.method}`)
       }
       return { body: JSON.stringify({ code: 0, req_0: { code: 0, data } }) }
@@ -84,6 +102,20 @@ test('Android completes a QQ Music app login with a long account ID without BigI
     harness.deactivate()
     harness.activate()
     assert.equal(harness.call('checkLogin').profile.userId, uin)
+    const track = { id: 'qq:demo', providerSongId: '77' }
+    assert.equal(harness.call('isTrackLiked', track), true)
+    assert.equal(harness.call('isTrackLiked', { id: 'qq:other', providerSongId: '77' }), true)
+    assert.equal(harness.call('likeTrack', track, false), true)
+    assert.equal(harness.call('isTrackLiked', track), false)
+    rejectWrite = true
+    assert.throws(() => harness.call('likeTrack', track, true), /未确认/)
+    assert.equal(harness.call('isTrackLiked', track), false)
+    rejectWrite = false
+    assert.equal(harness.call('likeTrack', { id: 'qq:demo' }, true), true)
+    assert.deepEqual(requests.slice(-2), ['get_song_detail_yqq', 'AddSonglist'])
+    assert.equal(harness.call('isTrackLiked', track), true)
+    harness.call('logout')
+    assert.throws(() => harness.call('isTrackLiked', track), /重新扫码登录/)
   } finally {
     await harness.close()
   }
