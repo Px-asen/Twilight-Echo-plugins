@@ -1,0 +1,19 @@
+{
+  "id": "com.twilightecho.experience.album-wall",
+  "name": "专辑墙",
+  "version": "0.2.0",
+  "icon": "icon.png",
+  "description": "在可拖动的封面拼贴中浏览本地曲库，聚焦专辑、选曲播放，跟随音乐显示同步歌词。",
+  "author": "Twilight Echo contributors",
+  "license": "Apache-2.0",
+  "type": ["ui"],
+  "apiVersion": 4,
+  "engines": { "twilightEcho": ">=1.4.0-0" },
+  "permissions": ["ui:inject", "library:read", "player:observe", "player:control", "settings"],
+  "contributes": {
+    "experiences": [
+      { "id": "album-wall", "name": "专辑墙", "entry": "ui/index.html", "bridgeVersion": 2, "launch": "page" }
+    ]
+  },
+  "runtimeFiles": ["ui", "README.md"]
+}

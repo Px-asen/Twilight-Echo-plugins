@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>专辑墙</title>
+  <link rel="stylesheet" href="./app.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main id="scene" aria-label="专辑墙">
+    <div id="ambient" aria-hidden="true"></div>
+    <div id="plane"></div>
+    <article id="focus" hidden>
+      <div id="art"></div>
+      <div class="wash"></div>
+      <div class="face">
+        <div class="stamp"><span id="status"></span><span id="catalog"></span></div>
+        <div class="identity"><h1 id="title"></h1><p id="artist"></p></div>
+        <div id="lines" hidden></div>
+        <div class="bottom">
+          <div class="transport">
+            <button id="play" data-icon="play" title="播放专辑"></button>
+            <button id="previous" data-icon="skip-back" title="上一首"></button>
+            <button id="next" data-icon="skip-forward" title="下一首"></button>
+            <button id="mode" data-icon="arrow-right-to-line" title="顺序播放"></button>
+            <span id="clock"></span>
+            <button id="captions" data-icon="captions" title="歌词"></button>
+            <button id="lyrics-full" data-icon="expand" title="全屏歌词"></button>
+            <button id="list" data-icon="list-music" title="专辑曲目"></button>
+          </div>
+          <input id="seek" type="range" step="0.1" value="0" min="0" max="1" aria-label="播放进度">
+        </div>
+      </div>
+    </article>
+  </main>
+  <nav id="toolbar" hidden>
+    <button id="find" data-icon="search" title="搜索专辑"></button>
+    <button id="random" data-icon="dices" title="随机看看"></button>
+    <button id="dim" data-icon="focus" title="聚光模式" aria-pressed="false"></button>
+    <button id="settings-button" data-icon="sliders" title="外观设置"></button>
+    <button id="fullscreen" data-icon="expand" title="切换全屏"></button>
+  </nav>
+  <button id="now" hidden><span id="badge" data-icon="audio-lines"></span><span id="playing"></span><span data-icon="locate-fixed"></span></button>
+  <section id="message" role="status">
+    <span data-icon="disc-3"></span><h2 id="notice">正在读取曲库…</h2>
+    <p id="detail"></p>
+    <div id="actions" hidden><button id="retry" data-icon="refresh-cw" title="重新加载"></button><button id="back" data-icon="arrow-left" title="返回 Twilight Echo"></button></div>
+  </section>
+  <dialog id="sheet" aria-labelledby="heading">
+    <header><h2 id="heading"></h2><button id="close" data-icon="x" title="关闭"></button></header>
+    <input type="search" id="query" autocomplete="off" placeholder="搜索专辑或艺术家" aria-label="搜索专辑或艺术家">
+    <div id="rows"></div>
+  </dialog>
+  <section id="lyrics-view" hidden aria-label="&#x5168;&#x5C4F;&#x6B4C;&#x8BCD;">
+    <div class="lyrics-paper paper-back"></div>
+    <div class="lyrics-paper paper-mid"></div>
+    <div class="lyrics-paper paper-front">
+      <div id="big-lyrics-meta"></div>
+      <p id="big-previous"></p>
+      <div id="big-current"></div>
+      <p id="big-next"></p>
+      <small id="big-translation"></small>
+    </div>
+    <div class="lyrics-footer">
+      <button id="lyrics-previous" data-icon="skip-back" title="&#x4E0A;&#x4E00;&#x9996;"></button>
+      <button id="lyrics-play" data-icon="play" title="&#x64AD;&#x653E;"></button>
+      <button id="lyrics-next" data-icon="skip-forward" title="&#x4E0B;&#x4E00;&#x9996;"></button>
+      <span id="lyrics-clock"></span>
+      <button id="lyrics-close" data-icon="x" title="&#x5173;&#x95ED;"></button>
+    </div>
+    <div id="lyrics-progress"><span></span></div>
+  </section>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <header>
+      <div class="settings-heading"><span>&#x5E2E;&#x52A9;</span><h2 id="settings-title">&#x9009;&#x9879;</h2></div>
+      <button id="settings-close" data-icon="x" title="&#x5173;&#x95ED;"></button>
+    </header>
+    <div class="settings-body">
+      <nav class="settings-nav" aria-label="&#x8BBE;&#x7F6E;&#x5206;&#x7C7B;">
+        <button class="settings-tab active" data-settings-tab="visual">&#x89C6;&#x89C9;&#x8BBE;&#x7F6E;</button>
+        <button class="settings-tab" data-settings-tab="lyrics">&#x6B4C;&#x8BCD;&#x8BBE;&#x7F6E;</button>
+        <button class="settings-tab" data-settings-tab="playback">&#x64AD;&#x653E;&#x63A7;&#x5236;</button>
+        <button class="settings-tab" data-settings-tab="about">&#x5173;&#x4E8E;&#x4E13;&#x8F91;&#x5899;</button>
+      </nav>
+      <div class="settings-panels">
+        <section class="settings-panel active" data-settings-panel="visual">
+          <h3>&#x89C6;&#x89C9;&#x8BBE;&#x7F6E;</h3>
+          <p class="settings-muted">&#x8C03;&#x6574;&#x5C01;&#x9762;&#x5899;&#x7684;&#x8272;&#x8C03;&#x3001;&#x6A21;&#x7CCA;&#x548C;&#x7126;&#x70B9;&#x6548;&#x679C;</p>
+          <div class="settings-card">
+            <h4>&#x914D;&#x8272;&#x4E3B;&#x9898;</h4>
+            <div class="segmented" data-setting="theme">
+              <button data-value="night">&#x6DF1;&#x8272;</button>
+              <button data-value="paper">&#x7EB8;&#x5F20;</button>
+              <button data-value="mist">&#x96FE;&#x7D2B;</button>
+            </div>
+            <label class="setting-row"><span>&#x4F7F;&#x7528;&#x5C01;&#x9762;&#x4E3B;&#x8272;</span><input id="use-cover-accent" type="checkbox" checked></label>
+            <label class="setting-row"><span>&#x5899;&#x9762;&#x80CC;&#x666F;&#x6A21;&#x7CCA;</span><input id="wall-blur" type="range" min="8" max="46" step="1" value="28"><output id="wall-blur-value">28</output></label>
+            <label class="setting-row"><span>&#x5F3A;&#x8C03;&#x8272;</span><input id="accent-color" type="color" value="#d7b6ff"></label>
+          </div>
+          <div class="settings-card">
+            <h4>&#x5899;&#x9762;&#x52A8;&#x753B;</h4>
+            <label class="setting-row"><span>&#x805A;&#x5149;&#x80CC;&#x666F;</span><input id="setting-dim" type="checkbox"></label>
+            <label class="setting-row"><span>&#x663E;&#x793A;&#x5C01;&#x9762;&#x6807;&#x7B7E;</span><input id="show-labels" type="checkbox" checked></label>
+            <label class="setting-row"><span>&#x5E73;&#x6ED1;&#x52A8;&#x6548;</span><input id="smooth-motion" type="checkbox" checked></label>
+          </div>
+        </section>
+        <section class="settings-panel" data-settings-panel="lyrics">
+          <h3>&#x6B4C;&#x8BCD;&#x8BBE;&#x7F6E;</h3>
+          <p class="settings-muted">&#x8BA9;&#x540C;&#x6B65;&#x6B4C;&#x8BCD;&#x4FDD;&#x6301;&#x4E0E;&#x97F3;&#x4E50;&#x4E00;&#x8D77;&#x547C;&#x5438;</p>
+          <div class="settings-card">
+            <label class="setting-row"><span>&#x663E;&#x793A;&#x4E2D;&#x592E;&#x6B4C;&#x8BCD;</span><input id="setting-lyrics" type="checkbox" checked></label>
+            <label class="setting-row"><span>&#x81EA;&#x52A8;&#x8FDB;&#x5165;&#x5168;&#x5C4F;&#x6B4C;&#x8BCD;</span><input id="auto-full-lyrics" type="checkbox"></label>
+            <label class="setting-row"><span>&#x663E;&#x793A;&#x7FFB;&#x8BD1;</span><input id="show-translation" type="checkbox" checked></label>
+          </div>
+        </section>
+        <section class="settings-panel" data-settings-panel="playback">
+          <h3>&#x64AD;&#x653E;&#x63A7;&#x5236;</h3>
+          <p class="settings-muted">&#x4FDD;&#x6301;&#x4E3B;&#x673A;&#x64AD;&#x653E;&#x961F;&#x5217;&#xFF0C;&#x53EA;&#x8C03;&#x6574;&#x754C;&#x9762;&#x53CD;&#x9988;</p>
+          <div class="settings-card">
+            <label class="setting-row"><span>&#x53CC;&#x51FB;&#x5C01;&#x9762;&#x7ACB;&#x5373;&#x64AD;&#x653E;</span><input id="double-play" type="checkbox" checked></label>
+            <label class="setting-row"><span>&#x64AD;&#x653E;&#x65F6;&#x9690;&#x85CF;&#x5DE5;&#x5177;&#x680F;</span><input id="hide-toolbar" type="checkbox" checked></label>
+          </div>
+        </section>
+        <section class="settings-panel" data-settings-panel="about">
+          <h3>&#x4E13;&#x8F91;&#x5899;</h3>
+          <p class="settings-muted">&#x5C06;&#x66F2;&#x5E93;&#x53D8;&#x6210;&#x4E00;&#x9762;&#x53EF;&#x6F2B;&#x6E38;&#x3001;&#x53EF;&#x8046;&#x542C;&#x3001;&#x53EF;&#x9605;&#x8BFB;&#x7684;&#x5C01;&#x9762;&#x5899;&#x3002;</p>
+          <div class="settings-card about-card"><strong>Album Wall</strong><span>v0.2.0</span><small>Twilight Echo experience</small></div>
+        </section>
+      </div>
+    </div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>
