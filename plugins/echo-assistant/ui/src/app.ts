@@ -10,7 +10,7 @@ const store = new ConversationStore()
 let bridge: Awaited<ReturnType<typeof createBridge>>
 let data: AppSnapshot = { profiles: [], activeProfileId: null, sessions: [], runs: [], promptLibrary: { presets: [], shortcuts: [], defaultPresetId: 'general' }, promptDefaults: { presets: [], shortcuts: [], defaultPresetId: 'general' }, usage: { calls: 0, inputTokens: 0, outputTokens: 0, cost: 0 } }
 let currentId = '', displayedId = '', ready = false, renderQueued = false, following = true, loadSequence = 0
-let headerKey = '', toolsKey = '', cardsKey = '', liveKey = ''
+let headerKey = '', toolsKey = '', cardsKey = '', liveKey = '', streamingKey = ''
 const pending = new Set<string>()
 const messages = new Map<string, { node: HTMLElement; content: string }>()
 const app = document.getElementById('app')!
@@ -269,7 +269,7 @@ function renderLive(): void {
   }
   tools.hidden = !current.tools.length
   const ck = JSON.stringify(current.cards); if (ck !== cardsKey) { cardsKey = ck; cards.replaceChildren(...current.cards.map(renderCard)) }
-  cards.hidden = !current.cards.length; streamBody.hidden = !current.streaming; if (current.streaming) streamBody.innerHTML = renderMarkdown(current.streaming)
+  cards.hidden = !current.cards.length; streamBody.hidden = !current.streaming; if (current.streaming !== streamingKey) { streamingKey = current.streaming; streamBody.innerHTML = renderMarkdown(current.streaming ?? '') }
 }
 function renderCard(entry: CardEntry): HTMLElement {
   const node = el('section', `confirm-card${entry.resolved ? ' resolved' : ''}`); node.dataset.cardId = entry.card.id

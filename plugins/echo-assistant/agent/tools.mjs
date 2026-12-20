@@ -417,9 +417,12 @@ export function createTools({ context, confirm }) {
 
   async function refreshTrackCache(ids) {
     const missing = ids.filter((id) => !trackCache.has(id))
+    if (!missing.length) return
+    const chunks = []
     for (let index = 0; index < missing.length; index += 50) {
-      rememberPage(await twilight.library.getTracksByIds(missing.slice(index, index + 50)))
+      chunks.push(missing.slice(index, index + 50))
     }
+    await Promise.all(chunks.map((chunk) => twilight.library.getTracksByIds(chunk).then(rememberPage)))
   }
 
   return { list, execute, definitions }
