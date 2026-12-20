@@ -5,3 +5,4 @@ dist/
 *.tmp
 *.temp
 *.tsbuildinfo
+/packages/local-preview/*.tep

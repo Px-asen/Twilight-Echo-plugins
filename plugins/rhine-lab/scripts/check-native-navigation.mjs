@@ -1,4 +1,5 @@
 import { mkdir, writeFile, cp, readFile } from 'node:fs/promises'
+import { packageFileName } from '../../../scripts/package-name.cjs'
 import { resolve, join } from 'node:path'
 import { createRequire } from 'node:module'
 import { execFile } from 'node:child_process'
@@ -46,7 +47,7 @@ for (let index=0;index<fixtureCount;index++) {
 }
 await writeFile(join(profile, 'music-library.json'), JSON.stringify({ version: 2, revision: 1, tracks, folders: [media], exclusions: [] }))
 await writeFile(join(profile, 'settings.json'), JSON.stringify({ onboardingCompleted: true, startupHomePage: 'local', libraryFolders: [media], volume: 0 }))
-const packageFile = process.env.RHINE_TEST_PACKAGE_FILE || resolve(pluginRoot, '../../packages', `${manifest.id}-${manifest.version}.tep`)
+const packageFile = process.env.RHINE_TEST_PACKAGE_FILE || resolve(pluginRoot, '../../packages', packageFileName(manifest))
 const env = { ...process.env, RHINE_TEST_PROFILE: profile }
 delete env.ELECTRON_RUN_AS_NODE
 const nativePackage = process.env.RHINE_TEST_NATIVE_PACKAGE === '1' && process.env.RHINE_TEST_PACKAGE;

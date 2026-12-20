@@ -6,7 +6,7 @@
 
 ## 安装与连接
 
-1. 在 Twilight Echo 的扩展中心安装 Navidrome 音源，或从本地安装 `packages/com.twilightecho.provider.navidrome-1.0.0.tep`。
+1. 在 Twilight Echo 的扩展中心安装 Navidrome 音源，或从本地安装 `packages/Navidrome 音源-1.1.1.tep`。
 2. 启用插件，在流媒体页的音源登录入口选择 Navidrome。
 3. 输入服务器地址、用户名和密码，登录后搜索音乐或打开服务器歌单。
 
@@ -43,6 +43,6 @@ node --test plugins/navidrome-provider/index.test.mjs
 
 测试覆盖登录和凭据清理、失败登录、token/salt 认证、搜索分页、反向代理子路径、歌单与专辑曲目、同步歌词、歌词回退、取消请求，以及安装包、源码 manifest、市场索引和 SHA-256 的一致性。实际 Navidrome 服务器的音频播放仍需实例联调。
 
-发布时一并提交源码、`packages/com.twilightecho.provider.navidrome-1.0.0.tep` 和更新后的 `plugins.json`。已发布版本的安装包保留，后续变更增加版本号后重新打包。
+发布时一并提交源码、`packages/Navidrome 音源-1.1.1.tep` 和更新后的 `plugins.json`。后续变更增加版本号后重新打包。
 
 接口参考：[Subsonic API](https://www.subsonic.org/pages/api.jsp)、[OpenSubsonic 歌词接口](https://opensubsonic.netlify.app/docs/endpoints/getlyricsbysongid/)。

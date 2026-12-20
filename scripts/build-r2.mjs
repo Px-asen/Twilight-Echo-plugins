@@ -2,12 +2,12 @@ import { createHash } from 'node:crypto'
 import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { localPackageName, packageFileName } from './package-name.cjs'
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const MAX_PACKAGE_BYTES = 50 * 1024 * 1024
 export const PACKAGE_CACHE_CONTROL = 'public, max-age=31536000, immutable'
 export const INDEX_CACHE_CONTROL = 'public, max-age=60'
-const LOCAL_PACKAGE = /^(?:\.\/)?packages\/([A-Za-z0-9][A-Za-z0-9._-]*\.tep)$/
 
 async function readPackage(path) {
   const info = await lstat(path)
@@ -75,11 +75,11 @@ export async function buildR2({ root = repoRoot, fetchImpl = fetch } = {}) {
         throw new Error(`${entry.id}: invalid id, version or SHA-256`)
       }
       const source = entry.sourceUrl
-      const local = typeof source === 'string' ? LOCAL_PACKAGE.exec(source) : null
+      const local = localPackageName(source)
       let bytes
       if (local) {
         if ((await lstat(join(root, 'packages'))).isSymbolicLink()) throw new Error('packages/ must not be a symlink')
-        bytes = await readPackage(join(root, 'packages', local[1]))
+        bytes = await readPackage(join(root, 'packages', local))
       } else if (typeof source === 'string' && /^https:\/\//i.test(source)) {
         bytes = await downloadPackage(source, fetchImpl)
       } else {
@@ -87,10 +87,13 @@ export async function buildR2({ root = repoRoot, fetchImpl = fetch } = {}) {
       }
       const sha256 = createHash('sha256').update(bytes).digest('hex')
       if (sha256 !== entry.checksumSha256.toLowerCase()) throw new Error(`${entry.id}: SHA-256 mismatch`)
-      // Content-addressed filenames cannot serve stale bytes after a same-version rebuild.
-      const key = `packages/${entry.id}-${entry.version}-${sha256}.tep`
+      // Keep the immutable content address out of the download filename.
+      const file = packageFileName(entry)
+      const directory = `packages/${sha256}`
+      const key = `${directory}/${file}`
+      await mkdir(join(staging, directory), { recursive: true })
       await writeFile(join(staging, key), bytes)
-      plugins.push({ ...entry, sourceUrl: key })
+      plugins.push({ ...entry, sourceUrl: `${directory}/${encodeURIComponent(file)}` })
       objects.push({ key, size: bytes.length, sha256 })
     }
     await writeFile(join(staging, 'plugins.json'), `${JSON.stringify({ ...index, plugins }, null, 2)}\n`)

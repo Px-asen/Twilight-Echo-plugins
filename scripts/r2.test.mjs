@@ -13,7 +13,7 @@ async function fixture(t) {
   await mkdir(join(root, 'packages'))
   const bytes = Buffer.from('original public plugin archive')
   const entry = {
-    id: 'com.test.plugin', version: '1.0.0', license: 'MIT', verified: false,
+    id: 'com.test.plugin', name: '本地 插件', version: '1.0.0', license: 'MIT', verified: false,
     sourceUrl: 'packages/com.test.plugin-1.0.0.tep',
     checksumSha256: createHash('sha256').update(bytes).digest('hex')
   }
@@ -29,7 +29,7 @@ async function fixture(t) {
 
 test('copies exact bytes, mirrors external packages, preserves claims and omits restricted previews', async t => {
   const { root, bytes, entry, save } = await fixture(t)
-  const external = { ...entry, id: 'com.test.external', sourceUrl: 'https://github.com/test/repo/releases/download/v1.0.0/external.tep' }
+  const external = { ...entry, id: 'com.test.external', name: 'External', sourceUrl: 'https://github.com/test/repo/releases/download/v1.0.0/external.tep' }
   await save([entry, external, { id: 'com.test.private' }])
   await writeFile(join(root, 'packages', 'unreferenced.tep'), 'do not publish')
   const { output, objects, excluded } = await buildR2({ root, fetchImpl: async url => {
@@ -38,10 +38,11 @@ test('copies exact bytes, mirrors external packages, preserves claims and omits 
   } })
   assert.equal(objects.length, 2)
   assert.equal(excluded.length, 1)
-  assert.equal((await readdir(join(output, 'packages'))).length, 2)
+  assert.deepEqual(await readdir(join(output, 'packages')), [entry.checksumSha256])
+  assert.equal(objects[0].key, `packages/${entry.checksumSha256}/本地 插件-1.0.0.tep`)
   const built = JSON.parse(await readFile(join(output, 'plugins.json')))
   for (let i = 0; i < 2; i++) {
-    assert.deepEqual(built.plugins[i], { ...[entry, external][i], sourceUrl: objects[i].key })
+    assert.deepEqual(built.plugins[i], { ...[entry, external][i], sourceUrl: encodeURI(objects[i].key) })
     assert.deepEqual(await readFile(join(output, objects[i].key)), bytes)
   }
   assert.equal(JSON.parse(await readFile(join(root, 'plugins.json'))).plugins.length, 3)

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { basename, isAbsolute, join, posix, resolve, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { packageFileName } from './package-name.cjs'
 
 const execFileAsync = promisify(execFile)
 
@@ -54,7 +55,10 @@ export async function generatePluginIndex(options = {}) {
     }
     await assertPluginReadme(repoRoot, manifest)
     const existing = latestById.get(manifest.id)
-    if (existing && compareSemver(existing.manifest.version, manifest.version) >= 0) continue
+    if (existing) {
+      const order = compareSemver(existing.manifest.version, manifest.version)
+      if (order > 0 || (order === 0 && packageName !== packageFileName(manifest))) continue
+    }
     latestById.set(manifest.id, { packageName, packagePath, manifest })
   }
 
@@ -194,7 +198,7 @@ export async function inspectCommunityAsset({ repository, sourceUrl, tags }, fet
   const packageBuffer = await downloadPackage(sourceUrl, fetchImpl)
   const manifest = await readPackageManifestFromBuffer(packageBuffer, match[4])
   validateManifest(manifest, match[4])
-  if (manifest.repository !== repository ||
+  if (match[4] !== `${manifest.id}-${manifest.version}.tep` || manifest.repository !== repository ||
       ![manifest.version, `v${manifest.version}`].includes(match[3])) {
     throw new Error(`${manifest.id} 包内 manifest 与 Release 不一致`)
   }
@@ -238,7 +242,7 @@ async function downloadPackage(url, fetchImpl) {
   return Buffer.concat(chunks, size)
 }
 
-async function readPackageManifest(packagePath) {
+export async function readPackageManifest(packagePath) {
   const executable = process.platform === 'linux'
     ? 'unzip'
     : process.platform === 'win32' && existsSync('C:\\Windows\\System32\\tar.exe')
@@ -351,7 +355,8 @@ function validateManifest(manifest, packageName) {
   if (manifest.type.includes('dsp') && !manifest.permissions.includes('dsp:native')) {
     throw new Error(`${manifest.id} DSP 插件缺少 dsp:native 权限`)
   }
-  const expectedPackageName = `${manifest.id}-${manifest.version}.tep`
+  if (packageName === `${manifest.id}-${manifest.version}.tep`) return
+  const expectedPackageName = packageFileName(manifest)
   if (basename(packageName) !== expectedPackageName) {
     throw new Error(`${manifest.id} 包名必须是 ${expectedPackageName}`)
   }
@@ -388,8 +393,8 @@ async function assertPluginReadme(repoRoot, manifest) {
 }
 
 function packageSourceUrl(packageName, baseUrl) {
-  if (!baseUrl) return `packages/${packageName}`
-  return `${String(baseUrl).replace(/\/$/, '')}/${packageName}`
+  const base = baseUrl ? String(baseUrl).replace(/\/$/, '') : 'packages'
+  return `${base}/${encodeURIComponent(packageName)}`
 }
 
 function inferTags(manifest) {

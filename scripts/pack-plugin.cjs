@@ -1,6 +1,7 @@
 const { createHash } = require('node:crypto')
 const fs = require('node:fs/promises')
 const path = require('node:path')
+const { packageFileName } = require('./package-name.cjs')
 
 const { existsSync } = require('node:fs')
 const { pathToFileURL } = require('node:url')
@@ -36,10 +37,21 @@ async function main() {
   const manifestPath = path.join(pluginRoot, 'plugin.json')
   const rawManifest = await readJson(manifestPath)
   const manifest = validatePluginManifest(rawManifest)
-  const packageName = `${manifest.id}-${manifest.version}.tep`
-  const packagesDir = path.join(repoRoot, 'packages')
+  const packageName = packageFileName(manifest)
+  const configPath = path.join(repoRoot, 'r2.json')
+  const preview = existsSync(configPath) && (await readJson(configPath)).excludedPlugins?.[manifest.id]
+  const packagesDir = path.join(repoRoot, 'packages', preview ? 'local-preview' : '')
   const stagingDir = path.join(repoRoot, '.cache', `${manifest.id}-${manifest.version}`)
   const packagePath = path.join(packagesDir, packageName)
+  await fs.mkdir(packagesDir, { recursive: true })
+  const existing = (await fs.readdir(packagesDir)).find(name => name.toLowerCase() === packageName.toLowerCase())
+  if (existing) {
+    const { readPackageManifest } = await import('./generate-index.mjs')
+    const owner = await readPackageManifest(path.join(packagesDir, existing))
+    if (existing !== packageName || owner.id !== manifest.id || owner.version !== manifest.version) {
+      throw new Error(`${packageName} conflicts with ${owner.id} ${owner.version}`)
+    }
+  }
 
   const stagingRelative = path.relative(path.join(repoRoot, '.cache'), stagingDir)
   if (!stagingRelative || stagingRelative.startsWith('..') || path.isAbsolute(stagingRelative))

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { lstat, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { localPackageName } from './package-name.cjs'
 
 // Official limit: https://pages.edgeone.ai/document/limits-and-quotas
 // Use decimal MB conservatively so every emitted file fits within 25 MB.
@@ -47,9 +48,8 @@ export async function buildEdgeOneMirror(root = repoRoot) {
       continue
     }
     // Only publish direct children of packages/, matching the index generator.
-    const match = /^(?:\.\/|\/)?packages\/([A-Za-z0-9][A-Za-z0-9._-]*\.tep)$/.exec(source)
-    if (!match) throw new Error(`${entry.id}: unsupported local package URL: ${source}`)
-    const name = match[1]
+    const name = localPackageName(source.replace(/^\//, ''))
+    if (!name) throw new Error(`${entry.id}: unsupported local package URL: ${source}`)
     const packageDir = join(root, 'packages')
     if ((await lstat(packageDir)).isSymbolicLink()) throw new Error('packages/ must not be a symlink')
     const bytes = packages.get(name) ?? await readDistributionFile(join(packageDir, name), source)

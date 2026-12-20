@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { packageFileName } from '../../../scripts/package-name.cjs'
 import { mkdir, writeFile, readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
@@ -60,7 +61,7 @@ try {
   page = await app.firstWindow(); page.on('pageerror', error => errors.push(error.stack || error.message))
   await page.waitForFunction(() => !!window.api?.plugins, { timeout: 60000 })
   const manifest = JSON.parse(await readFile(join(pluginRoot, 'plugin.json'), 'utf8'))
-  const packageFile = join(repo, 'packages', `${manifest.id}-${manifest.version}.tep`)
+  const packageFile = join(repo, 'packages', packageFileName(manifest))
   await app.evaluate(({ dialog }, packageFile) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [packageFile] })
     dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { packageFileName } from '../../scripts/package-name.cjs'
 import { execFile } from 'node:child_process'
 import { createCipheriv, createHash, createHmac } from 'node:crypto'
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
@@ -525,7 +526,7 @@ test('every provider package ships the Android script built from its source, and
     }
     if (!manifest.androidRuntime) continue
     providers++
-    const archive = path.join(REPO_ROOT, 'packages', `${manifest.id}-${manifest.version}.tep`)
+    const archive = path.join(REPO_ROOT, 'packages', packageFileName(manifest))
     const { stdout } = await unzip(archive, manifest.androidRuntime.entry)
     const { code } = await buildAndroidPlugin(pluginRoot)
     assert.equal(stdout, code, `${manifest.id}: repack after changing android.mjs, the provider or sdk/android`)

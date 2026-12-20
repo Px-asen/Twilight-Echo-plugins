@@ -100,7 +100,7 @@ test('marketplace package and index match the source manifest and package checks
   assert.ok(entry)
   assert.equal(entry.version, manifest.version)
   assert.deepEqual(entry.permissions, manifest.permissions)
-  assert.equal(entry.sourceUrl, `packages/${manifest.id}-${manifest.version}.tep`)
+  assert.equal(entry.sourceUrl, `packages/${encodeURIComponent(manifest.name)}-${manifest.version}.tep`)
   const archive = new URL(`../../${entry.sourceUrl}`, import.meta.url)
   assert.equal(
     entry.checksumSha256,

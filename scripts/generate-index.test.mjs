@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { generatePluginIndex } from './generate-index.mjs'
+import { localPackageName, packageFileName } from './package-name.cjs'
 
 // The host repo checkout name varies per machine; TWILIGHT_ECHO_ROOT matches
 // the override used by scripts/pack-plugin.cjs.
@@ -35,6 +36,7 @@ const manifest = {
 
 const themeManifest = {
   ...manifest,
+  name: '音乐主题 #1',
   id: 'com.example.theme',
   type: ['theme'],
   main: undefined,
@@ -51,10 +53,9 @@ test('packs and indexes declarative themes with their stylesheet and icon', asyn
   const pluginDir = join(root, 'plugins', 'theme')
   await mkdir(join(root, 'scripts'))
   await mkdir(join(pluginDir, 'icons'), { recursive: true })
-  await copyFile(
-    new URL('./pack-plugin.cjs', import.meta.url),
-    join(root, 'scripts', 'pack-plugin.cjs')
-  )
+  for (const file of ['pack-plugin.cjs', 'package-name.cjs', 'generate-index.mjs']) {
+    await copyFile(new URL(`./${file}`, import.meta.url), join(root, 'scripts', file))
+  }
   await writeFile(join(pluginDir, 'plugin.json'), JSON.stringify(themeManifest))
   await writeFile(join(pluginDir, 'README.md'), '# Theme')
   await writeFile(join(pluginDir, 'theme.css'), ':root { --accent: teal; }')
@@ -72,12 +73,23 @@ test('packs and indexes declarative themes with their stylesheet and icon', asyn
   assert.equal(index.plugins[0].id, themeManifest.id)
   assert.deepEqual(index.plugins[0].tags, ['theme'])
   const tar = process.platform === 'win32' ? 'C:/Windows/System32/tar.exe' : 'tar'
-  const archive = join(root, 'packages', `${themeManifest.id}-${themeManifest.version}.tep`)
+  const archive = join(root, 'packages', '音乐主题 #1-1.2.3.tep')
+  assert.equal(index.plugins[0].sourceUrl, `packages/${encodeURIComponent('音乐主题 #1-1.2.3.tep')}`)
   for (const file of ['theme.css', 'icons/theme.svg']) {
     const { stdout } = await promisify(execFile)(tar, ['-xOf', archive, file])
     assert.equal(stdout, await readFile(join(pluginDir, file), 'utf8'))
   }
   await generatePluginIndex({ repoRoot: root, validateOnly: true })
+  await writeFile(join(pluginDir, 'plugin.json'), JSON.stringify({ ...themeManifest, id: 'another.theme' }))
+  await assert.rejects(promisify(execFile)(process.execPath, [join(root, 'scripts', 'pack-plugin.cjs'),
+    'theme', '--twilight-root', twilightRoot]), /conflicts with com.example.theme/)
+})
+
+test('keeps readable names and rejects encoded path separators', () => {
+  assert.equal(packageFileName({ name: '  A/B: 音乐  ', version: '1.0.0-beta.2' }), 'A_B_ 音乐-1.0.0-beta.2.tep')
+  for (const url of ['packages/..%2Fsecret.tep', 'packages/a%5Cb.tep', 'packages/a%3Ab.tep', 'packages/%00.tep', 'packages/%.tep']) {
+    assert.equal(localPackageName(url), null)
+  }
 })
 
 test('rejects themes with executable entries or missing contributions and entryless tools', async () => {

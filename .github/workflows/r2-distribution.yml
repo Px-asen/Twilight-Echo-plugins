@@ -8,6 +8,7 @@ on:
       - packages/**
       - r2.json
       - scripts/build-r2.mjs
+      - scripts/package-name.cjs
       - scripts/deploy-r2.mjs
       - scripts/r2.test.mjs
       - package.json

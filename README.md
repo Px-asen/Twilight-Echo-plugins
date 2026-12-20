@@ -62,11 +62,11 @@ plugins/
     README.md
     THIRD_PARTY_NOTICES.md
 packages/
-  com.twilightecho.provider.bilibili-0.1.13.tep
-  com.twilightecho.provider.qqmusic-0.4.4.tep
-  com.twilightecho.provider.kugou-0.4.2.tep
-  com.twilightecho.provider.ytmusic-1.0.5.tep
-  com.twilightecho.provider.navidrome-1.0.0.tep
+  Bilibili 收藏夹音源-0.2.1.tep
+  QQ 音乐音源-0.4.7.tep
+  酷狗音乐音源-0.4.2.tep
+  YouTube Music 音源-1.1.1.tep
+  Navidrome 音源-1.1.1.tep
 catalog/                   # reviewed independent plugins, one JSON file per plugin
 community.json             # automatically discovered plugins and ID ownership history
 plugins.json
@@ -164,8 +164,13 @@ in the marketplace index.
 
 ## Build And Test
 
-The pack script reuses the Twilight Echo app repository tooling. By default it
-expects the app repository at `D:\Twilight_Echo-main`. Override that path with
+For plugins maintained here, `scripts/pack-plugin.cjs` writes `packages/<name>-<version>.tep`
+using the display name from `plugin.json`. Spaces and Chinese text are preserved;
+characters forbidden in Windows filenames become `_`. A conflicting plugin cannot
+overwrite another plugin's archive. IDs and independent GitHub release names stay unchanged.
+Excluded previews go to `packages/local-preview/` outside the generated index.
+
+The pack script reuses the Twilight Echo app repository tooling. Override its location with
 `TWILIGHT_ECHO_ROOT` when needed.
 
 ```powershell
@@ -203,20 +208,20 @@ $env:TWILIGHT_ECHO_ROOT="D:\Project\Twilight_Echo"
 pnpm run pack:navidrome
 ```
 
-This creates `packages/com.twilightecho.provider.navidrome-1.0.0.tep` and refreshes
+This creates `packages/Navidrome 音源-1.1.1.tep` and refreshes
 `plugins.json`.
 
 `pnpm run pack` creates or updates:
 
-- `packages/com.twilightecho.provider.bilibili-0.1.15.tep`
+- `packages/Bilibili 收藏夹音源-0.2.1.tep`
 - `plugins.json`
 
 `pnpm run pack:qqmusic` creates or updates
-`packages/com.twilightecho.provider.qqmusic-0.4.4.tep` and then refreshes
+`packages/QQ 音乐音源-0.4.7.tep` and then refreshes
 `plugins.json`.
 
 `pnpm run pack:kugou` creates or updates
-`packages/com.twilightecho.provider.kugou-0.4.2.tep` and then refreshes
+`packages/酷狗音乐音源-0.4.2.tep` and then refreshes
 `plugins.json`.
 
 The generated package intentionally includes only runtime files such as
@@ -253,8 +258,7 @@ $env:TWILIGHT_PLUGIN_INDEX_URL="https://raw.githubusercontent.com/Px-asen/Twilig
 pnpm run dev
 ```
 
-The index uses relative package URLs such as
-`packages/com.twilightecho.provider.bilibili-0.1.15.tep`, so Twilight Echo
+The index uses URL-encoded relative paths under `packages/`, so Twilight Echo
 resolves the package from the same GitHub raw base URL.
 
 ## Publish to Cloudflare R2
@@ -275,8 +279,8 @@ To inspect a distribution locally without credentials:
 pnpm run build:r2
 ```
 
-`dist/r2/plugins.json` references only R2-relative, content-addressed package
-filenames. The build copies local packages, downloads community packages, and
+`dist/r2/plugins.json` references `packages/<sha256>/<name>-<version>.tep` with
+URL-encoded filenames. The build copies local packages, downloads community packages, and
 verifies every archive against the original `checksumSha256`. It never runs
 plugin code. `dist/r2/deployment.json` records the upload inventory and exclusions;
 that file is not published. Source files, old packages, and local previews are not
@@ -299,7 +303,7 @@ make the following resources **Eligible for cache**, respecting origin cache hea
 - Host `plugins.aaapi.fun`, path `/plugins.json`: `public, max-age=60`.
 - Host `plugins.aaapi.fun`, path starts with `/packages/`: `public, max-age=31536000, immutable`.
 
-Only package filenames containing their SHA-256 receive immutable caching. The
+Only package paths containing their SHA-256 receive immutable caching. The
 publisher refuses to overwrite an existing package with unexpected metadata and
 does not delete old objects, so cached indexes and installed older clients retain
 their referenced packages. To roll back the catalog, revert the source index to
@@ -349,8 +353,9 @@ dist/
 
 ```sh
 curl -i https://YOUR_DOMAIN/plugins.json
-curl -I https://YOUR_DOMAIN/packages/com.twilightecho.provider.bilibili-0.1.13.tep
-curl -fL https://YOUR_DOMAIN/packages/com.twilightecho.provider.bilibili-0.1.13.tep -o bilibili.tep
+url=$(curl -fsS https://YOUR_DOMAIN/plugins.json | jq -r '.plugins[] | select(.id=="com.twilightecho.provider.bilibili") | .sourceUrl')
+curl -I "https://YOUR_DOMAIN/$url"
+curl -fL "https://YOUR_DOMAIN/$url" -o bilibili.tep
 ```
 
 确认索引返回 HTTP 200 和 JSON，包返回 HTTP 200、上述缓存头且可下载；下载文件的 SHA-256
@@ -365,9 +370,7 @@ You can host the same files on any HTTPS server:
 
 ```text
 https://plugins.example.com/twilight/plugins.json
-https://plugins.example.com/twilight/packages/com.twilightecho.provider.bilibili-0.1.13.tep
-https://plugins.example.com/twilight/packages/com.twilightecho.provider.qqmusic-0.4.4.tep
-https://plugins.example.com/twilight/packages/com.twilightecho.provider.kugou-0.4.2.tep
+https://plugins.example.com/twilight/packages/<URL-encoded name>-<version>.tep
 ```
 
 Then point Twilight Echo at your server:
