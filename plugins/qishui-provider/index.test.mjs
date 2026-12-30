@@ -418,6 +418,17 @@ test('loads account profile and library and carries authentication and playlist 
       assert.equal(profile.userId, 'u1')
       assert.equal(profile.avatarUrl, 'https://p3.douyinpic.com/avatar.jpeg?from=123')
       assert.equal((await harness.provider.current.fetchUserLibrary()).likedPlaylist.id, 'p1')
+      const provider = harness.provider.current
+      const a = await provider.fetchPlaylistTracksPage('p1')
+      assert.deepEqual(cursors, [''])
+      assert.equal(a.tracks[0].id, 'qishui:1')
+      const b = await provider.fetchPlaylistTracksPage('p1', 0, 100, true)
+      assert.notEqual(a.nextOffset, b.nextOffset)
+      const last = await provider.fetchPlaylistTracksPage('p1', a.nextOffset)
+      assert.equal(last.tracks[0].id, 'qishui:2')
+      assert.equal(last.hasMore, false)
+      assert.deepEqual(cursors, ['', '', 'next'])
+      cursors.length = 0
       const tracks = await harness.provider.current.fetchPlaylistTracks('p1')
       assert.deepEqual(
         tracks.map((t) => t.id),

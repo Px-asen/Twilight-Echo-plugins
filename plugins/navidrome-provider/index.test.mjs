@@ -460,6 +460,7 @@ test("Navidrome failed login keeps existing credentials and rejects unsafe serve
 });
 
 test("Navidrome library preserves playlist ownership and pages tracks", async () => {
+  let reads = 0;
   const settings = new Map([
     ["serverUrl", "https://music.example"],
     ["username", "alice"],
@@ -479,6 +480,7 @@ test("Navidrome library preserves playlist ownership and pages tracks", async ()
         }),
       );
     }
+    reads++;
     return response(
       envelope({
         playlist: {
@@ -518,6 +520,9 @@ test("Navidrome library preserves playlist ownership and pages tracks", async ()
     );
     assert.equal(last.nextOffset, 3);
     assert.equal(last.hasMore, false);
+    assert.equal(reads, 1);
+    await provider.fetchPlaylistTracksPage("mine", 0, 2, true);
+    assert.equal(reads, 2);
   } finally {
     globalThis.fetch = originalFetch;
     navidrome.deactivate();

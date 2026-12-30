@@ -290,6 +290,14 @@ export async function activate(context) {
     )
   }
 
+  function playlistQuery(id) {
+    if (id !== '@all' && id !== '@favorite') {
+      return [`Playlists/${encodeURIComponent(id)}/Items`, { Fields: QUERY_FIELDS }]
+    }
+    return ['Items', { Recursive: true, IncludeItemTypes: 'Audio', Fields: QUERY_FIELDS,
+      ...(id === '@favorite' ? { IsFavorite: true } : {}) }]
+  }
+
   // 顺序分页在 3569 首的库上要 36 个来回（实测 14.4s）。先取首页拿到
   // TotalRecordCount，再按固定并发把剩余页并发拉取并保持原始顺序。
   async function allPages(active, path, query, callContext) {
@@ -401,6 +409,20 @@ export async function activate(context) {
         ]
       }
     },
+    fetchPlaylistTracksPage: async (playlistId, offset = 0, limit = PAGE_SIZE, force, callContext) => {
+      const active = requireSession()
+      const [path, query] = playlistQuery(playlistId)
+      const size = Math.max(1, Math.min(PAGE_SIZE, limit))
+      const page = await request(active, path,
+        { UserId: active.userId, Limit: size, StartIndex: offset, ...query }, {}, callContext)
+      const entries = page.Items || []
+      const nextOffset = offset + entries.length
+      const total = Number.isSafeInteger(page.TotalRecordCount) ? page.TotalRecordCount : null
+      const hasMore = total === null ? entries.length === size : nextOffset < total
+      if (hasMore && !entries.length) throw new Error('Jellyfin 歌单分页未前进，请刷新歌单')
+      const tracks = entries.filter(item => item.Type === 'Audio').map(item => track(active, item))
+      return { tracks, total: path === 'Items' ? total : null, nextOffset, hasMore }
+    },
     fetchPlaylistTracks: async (playlistId, force, callContext) => {
       const active = requireSession()
       await hydrateCache()
@@ -408,27 +430,8 @@ export async function activate(context) {
       const cached = listCache.get(cacheKey)
       if (!force && cached?.revision === revision && Date.now() - cached.at < LIST_CACHE_TTL_MS)
         return cached.value
-      const entries =
-        playlistId === '@all'
-          ? await allPages(
-            active,
-            'Items',
-            { Recursive: true, IncludeItemTypes: 'Audio', Fields: QUERY_FIELDS },
-            callContext
-          )
-          : playlistId === '@favorite'
-          ? await allPages(
-            active,
-            'Items',
-            { Recursive: true, IncludeItemTypes: 'Audio', IsFavorite: true, Fields: QUERY_FIELDS },
-            callContext
-          )
-          : await allPages(
-            active,
-            `Playlists/${encodeURIComponent(playlistId)}/Items`,
-            { Fields: QUERY_FIELDS },
-            callContext
-          )
+      const [path, query] = playlistQuery(playlistId)
+      const entries = await allPages(active, path, query, callContext)
       const tracks = entries.filter((item) => item.Type === 'Audio').map((item) => track(active, item))
       listCache.set(cacheKey, { revision, at: Date.now(), value: tracks })
       persistCache()

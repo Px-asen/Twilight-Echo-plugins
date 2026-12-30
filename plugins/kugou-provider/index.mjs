@@ -209,6 +209,7 @@ export async function activate(context) {
     getPlaybackUrl,
     getLyrics,
     fetchPlaylistTracks,
+    fetchPlaylistTracksPage,
     fetchUserLibrary,
     isTrackLiked,
     checkLogin,
@@ -780,26 +781,36 @@ async function fetchUserLibrary(force = false, requestContext) {
   }
 }
 
-async function fetchPlaylistTracks(playlistId, force = false, requestContext) {
+async function fetchPlaylistTracksPage(playlistId, offset = 0, limit = MAX_PAGE_SIZE, force = false, requestContext) {
   await assertConsent()
   await ensureDevice(requestContext)
   const id = normalizePlaylistId(playlistId)
+  const size = Math.max(1, Math.min(MAX_PAGE_SIZE, Math.floor(limit)))
+  const page = Math.floor(offset / size) + 1
+  const payload = await adapterRequest(
+    '/playlist/track/all',
+    { id, page, pagesize: size },
+    { signal: requestSignal(requestContext), fresh: force }
+  )
+  const raw = extractTrackItems(payload)
+  const items = raw.slice(offset % size)
+  const count = extractTotal(payload, 0)
+  const nextOffset = offset + items.length
+  const hasMore = count > 0 ? nextOffset < count : raw.length === size
+  if (hasMore && !items.length) throw new Error('酷狗歌单分页未前进，请刷新歌单')
+  // The upstream count includes unavailable tracks, which have no display row.
+  return { tracks: items.map(mapKugouTrack).filter(Boolean), total: null, nextOffset, hasMore }
+}
+
+async function fetchPlaylistTracks(playlistId, force = false, requestContext) {
   const tracks = []
-  for (let page = 1; ; page += 1) {
-    const payload = await adapterRequest(
-      '/playlist/track/all',
-      { id, page, pagesize: MAX_PAGE_SIZE },
-      { signal: requestSignal(requestContext), fresh: force }
-    )
-    const items = extractTrackItems(payload)
-    for (const item of items) {
-      const track = mapKugouTrack(item)
-      if (track) tracks.push(track)
-    }
-    const total = extractTotal(payload, 0)
-    if (items.length < MAX_PAGE_SIZE || (total > 0 && page * MAX_PAGE_SIZE >= total)) break
+  let offset = 0
+  for (;;) {
+    const page = await fetchPlaylistTracksPage(playlistId, offset, MAX_PAGE_SIZE, force, requestContext)
+    tracks.push(...page.tracks)
+    if (!page.hasMore) return tracks
+    offset = page.nextOffset
   }
-  return tracks
 }
 
 async function ensureDevice(requestContext) {

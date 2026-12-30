@@ -28,6 +28,49 @@ function createMockContext({ settings = new Map(), onProvider, onUi, onCommand }
   }
 }
 
+test('playlist page keeps continuations separate and only reads them on demand', async () => {
+  const mod = await import('./index.mjs')
+  const original = globalThis.fetch
+  let provider
+  const requests = []
+  const row = title => ({ musicResponsiveListItemRenderer: {
+    overlay: {musicItemThumbnailOverlayRenderer: {content: {musicPlayButtonRenderer: {
+      playNavigationEndpoint: {watchEndpoint: {videoId: title}}
+    }}}},
+    flexColumns: [{ musicResponsiveListItemFlexColumnRenderer: {
+      text: { runs: [{text: title, navigationEndpoint: {watchEndpoint: {videoId: title}}}] }
+    }}]
+  }})
+  globalThis.fetch = async (_, init) => {
+    if (!init.body) return new Response('')
+    const body = JSON.parse(init.body)
+    requests.push(body.continuation || body.browseId)
+    if (body.continuation) return Response.json({
+      onResponseReceivedActions: [{appendContinuationItemsAction: {continuationItems: [row('Last')]}}]
+    })
+    const items = [row('First'), {continuationItemRenderer: {continuationEndpoint: {
+      continuationCommand: {token: 'second'}
+    }}}]
+    return Response.json({contents: {twoColumnBrowseResultsRenderer: {secondaryContents: {
+      sectionListRenderer: {contents: [{musicPlaylistShelfRenderer: {contents: items}}]}
+    }}}})
+  }
+  try {
+    await mod.activate(createMockContext({onProvider: p => {provider = p}}))
+    const first = await provider.fetchPlaylistTracksPage('PL123')
+    assert.deepEqual(requests, ['VLPL123'])
+    assert.equal(first.tracks[0].title, 'First')
+    await assert.rejects(provider.fetchPlaylistTracksPage('PL456', first.nextOffset))
+    const last = await provider.fetchPlaylistTracksPage('PL123', first.nextOffset)
+    assert.equal(last.tracks[0].title, 'Last')
+    assert.equal(last.hasMore, false)
+    assert.deepEqual(requests, ['VLPL123', 'second'])
+  } finally {
+    globalThis.fetch = original
+    await mod.deactivate()
+  }
+})
+
 test('plugin exports activate and deactivate functions', async () => {
   const mod = await import('./index.mjs')
   assert.equal(typeof mod.activate, 'function')

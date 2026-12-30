@@ -96,6 +96,7 @@ export async function activate(context) {
     getPlaybackUrl,
     getLyrics,
     fetchPlaylistTracks,
+    fetchPlaylistTracksPage,
     fetchUserLibrary,
     checkLogin,
     getProfile,
@@ -122,6 +123,7 @@ export async function deactivate() {
   qrCookie = ''
   loginCache = null
   playlistCache.clear()
+  playlistPages = new Map()
   playlistTypes.clear()
   qishuiAuthApi = null
   pluginContext = null
@@ -185,6 +187,7 @@ async function logout() {
   qrCookie = ''
   loginCache = null
   playlistCache.clear()
+  playlistPages = new Map()
   playlistTypes.clear()
   await requireContext().settings.delete(AUTH_KEY)
 }
@@ -487,6 +490,64 @@ async function searchItems(path, keywords, limit, offset, mapItems) {
   return { items, total }
 }
 
+// Keep upstream continuation tokens private. Numeric handles let independent
+// browse sessions for the same playlist coexist, including during refresh.
+let playlistPages = new Map()
+let nextHandle = 0
+
+async function fetchPlaylistTracksPage(playlistId, offset = 0, limit = 100, force = false, context) {
+  const id = String(playlistId)
+  const pages = playlistPages
+  const state = pages.get(offset)
+  if (offset && state?.id !== id) throw new Error('歌单分页已过期，请刷新')
+  const size = Math.min(200, Math.max(1, Math.floor(limit)))
+  context?.signal?.throwIfAborted?.()
+  const page = state?.rest?.length
+    ? { tracks: state.rest, next: state.next }
+    : await readPlaylistPage(id, state?.next || '', size)
+  context?.signal?.throwIfAborted?.()
+  if (pages !== playlistPages) throw new Error('歌单账号已切换')
+  const tracks = page.tracks.slice(0, size)
+  const rest = page.tracks.slice(size)
+  const hasMore = Boolean(rest.length || page.next)
+  const nextOffset = hasMore ? ++nextHandle : offset + tracks.length
+  if (hasMore) {
+    pages.set(nextOffset, { id, next: page.next, rest })
+    if (pages.size > 256) pages.delete(pages.keys().next().value)
+  }
+  return { tracks, total: null, nextOffset, hasMore }
+}
+
+async function readPlaylistPage(playlistId, cursor, size) {
+  const id = extractId(playlistId)
+  if (!id) return { tracks: [], next: '' }
+  const auth = await readAuth()
+  const response = await appPost(
+    '/luna/playlist/detail',
+    {
+      playlist_id: id,
+      playlist_type: playlistTypes.get(id) || 0,
+      count: Math.min(100, size),
+      cursor
+    },
+    auth?.cookie || ''
+  )
+
+  const body = response.json || {}
+  const raw = firstArray(
+    body.media_resources,
+    body.tracks,
+    body.songs,
+    body.items,
+    body.data?.media_resources,
+    body.data?.tracks,
+    body.data?.songs
+  )
+  const next = body.has_more ? String(body.next_cursor || '') : ''
+  if (body.has_more && (!next || next === cursor)) throw new Error('汽水歌单分页未前进，请刷新')
+  return { tracks: raw.map(mapFeedTrack).filter(Boolean), next }
+}
+
 async function fetchPlaylistTracks(playlistId, force = false) {
   const id = extractId(playlistId)
   if (!id) return []
@@ -494,35 +555,12 @@ async function fetchPlaylistTracks(playlistId, force = false) {
   const cached = playlistCache.get(id)
   if (!force && cached && cached.expiresAt > Date.now()) return cached.items
 
-  const auth = await readAuth()
   const tracks = []
   let cursor = ''
   do {
-    const response = await appPost(
-      '/luna/playlist/detail',
-      {
-        playlist_id: id,
-        playlist_type: playlistTypes.get(id) || 0,
-        count: 100,
-        cursor
-      },
-      auth?.cookie || ''
-    )
-
-    const body = response.json || {}
-    const raw = firstArray(
-      body.media_resources,
-      body.tracks,
-      body.songs,
-      body.items,
-      body.data?.media_resources,
-      body.data?.tracks,
-      body.data?.songs
-    )
-    tracks.push(...raw.map(mapFeedTrack).filter(Boolean))
-    const next = String(body.next_cursor || '')
-    if (!body.has_more || !next || next === cursor) break
-    cursor = next
+    const page = await readPlaylistPage(id, cursor, 100)
+    tracks.push(...page.tracks)
+    cursor = page.next
   } while (cursor)
 
   playlistCache.set(id, {
