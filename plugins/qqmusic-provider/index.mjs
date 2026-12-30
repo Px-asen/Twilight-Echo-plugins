@@ -174,6 +174,8 @@ export async function activate(context) {
     getPlaybackUrl,
     getLyrics,
     fetchPlaylistTracks,
+    fetchPlaylistTracksPage,
+    readPlaylistImportPage,
     fetchUserLibrary,
     isTrackLiked,
     likeTrack,
@@ -2020,21 +2022,7 @@ async function fetchPlaylistTracks(playlistId, force = false, requestContext) {
     return tracks
   }
   if (!auth) await requireAuth()
-  const baseParam =
-    id === 'liked'
-      ? {
-          disstid: 0,
-          dirid: 201,
-          tag: true,
-          userinfo: true,
-          orderlist: true,
-          enc_host_uin: auth.credential.encryptUin || ''
-        }
-      : {
-          disstid: Number(id),
-          tag: true,
-          userinfo: true
-        }
+  const baseParam = playlistParams(id, auth)
   const tracks = await collectPlaylistPages(async (songBegin, songNum) => {
     const payload = await callNativeMusicu(
       'music.srfDissInfo.DissInfo',
@@ -2056,7 +2044,75 @@ async function fetchPlaylistTracks(playlistId, force = false, requestContext) {
   return tracks
 }
 
+// Page in source occurrences, not mapped tracks. An unavailable song still occupies a slot.
+async function playlistPage(playlistId, offset, limit, context) {
+  await assertConsent()
+  const id = normalizePlaylistId(playlistId)
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1) {
+    throw new Error('QQ 音乐歌单分页参数无效')
+  }
+  const auth = await readAuth()
+  if (id === 'liked' && !auth) await requireAuth()
+  const size = Math.min(limit, PLAYLIST_PAGE_SIZE)
+  const data = auth
+    ? await callNativeMusicu('music.srfDissInfo.DissInfo', 'CgiGetDiss',
+      { ...playlistParams(id, auth), song_begin: offset, song_num: size },
+      { device: auth.device, credential: auth.credential, requestContext: context })
+    : await publicPlaylistPage(id, offset, size, context)
+  const info = data?.dirinfo ?? data?.dirInfo
+  const count = data?.total_song_num ?? info?.songnum ?? info?.songNum ?? data?.songnum ?? data?.total
+  const total = /^\d+$/.test(String(count)) && Number.isSafeInteger(Number(count)) ? Number(count) : null
+  const rows = extractNativePlaylistTracks(data)
+  const nextOffset = offset + rows.length
+  if (rows.length > size || (total !== null && (nextOffset > total || (!rows.length && offset < total)))) {
+    throw new Error('QQ 音乐返回的分页不完整，请刷新歌单')
+  }
+  return { rows, name: info?.title || info?.dissname || data?.dissname, total, nextOffset,
+    hasMore: total === null ? rows.length === size : nextOffset < total }
+}
+
+async function fetchPlaylistTracksPage(id, offset = 0, limit = 100, force = false, context) {
+  const { rows, ...page } = await playlistPage(id, offset, limit, context)
+  return { ...page, tracks: rows.map(mapTrack).filter(Boolean) }
+}
+
+async function readPlaylistImportPage(id, offset, limit, context) {
+  const { rows, ...page } = await playlistPage(id, offset, limit, context)
+  if (page.total === null) throw new Error('QQ 音乐未返回歌单总数，无法确认完整性。请登录后重试或使用文件导入')
+  const songs = rows.map(row => {
+    const track = mapTrack(row)
+    if (!track) return { title: row?.title || row?.songname || '不可用歌曲', unavailableReason: '缺少歌曲标识' }
+    const { title, artist, album, duration, cover } = track
+    return { title, artist, album, duration, cover, platformId: track.id.slice(3) }
+  })
+  return { ...page, songs }
+}
+
+function playlistParams(id, auth) {
+  return (
+    id === 'liked'
+      ? {
+          disstid: 0,
+          dirid: 201,
+          tag: true,
+          userinfo: true,
+          orderlist: true,
+          enc_host_uin: auth.credential.encryptUin || ''
+        }
+      : {
+          disstid: Number(id),
+          tag: true,
+          userinfo: true
+        }
+  )
+}
+
 async function fetchPublicPlaylistTracks(id, requestContext) {
+  const data = await publicPlaylistPage(id, 0, PLAYLIST_PAGE_SIZE, requestContext)
+  return extractNativePlaylistTracks(data).map(mapTrack).filter(Boolean)
+}
+
+async function publicPlaylistPage(id, offset, limit, requestContext) {
   const payload = await fetchJson(
     NATIVE_MUSICU_URL,
     {
@@ -2072,8 +2128,8 @@ async function fetchPublicPlaylistTracks(id, requestContext) {
           method: 'CgiGetDiss',
           param: {
             disstid: Number(id),
-            song_begin: 0,
-            song_num: 100,
+            song_begin: offset,
+            song_num: limit,
             tag: true,
             userinfo: true
           }
@@ -2084,8 +2140,7 @@ async function fetchPublicPlaylistTracks(id, requestContext) {
     },
     requestContext
   )
-  const data = publicMusicuData(payload, 'req_0')
-  return extractNativePlaylistTracks(data).map(mapTrack).filter(Boolean)
+  return publicMusicuData(payload, 'req_0')
 }
 
 async function getLyrics(track, requestContext) {
