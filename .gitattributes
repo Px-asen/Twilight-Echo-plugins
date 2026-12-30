@@ -1,0 +1,2 @@
+# The Navidrome package test compares the desktop entry byte-for-byte.
+plugins/navidrome-provider/index.mjs text eol=lf

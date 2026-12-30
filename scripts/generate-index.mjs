@@ -243,18 +243,22 @@ async function downloadPackage(url, fetchImpl) {
 }
 
 export async function readPackageManifest(packagePath) {
+  return JSON.parse(await readPackageText(packagePath, 'plugin.json'))
+}
+
+export async function readPackageText(packagePath, member) {
   const executable = process.platform === 'linux'
     ? 'unzip'
     : process.platform === 'win32' && existsSync('C:\\Windows\\System32\\tar.exe')
       ? 'C:\\Windows\\System32\\tar.exe'
       : 'tar'
   const args = process.platform === 'linux'
-    ? ['-p', packagePath, 'plugin.json']
-    : ['-xOf', packagePath, 'plugin.json']
+    ? ['-p', packagePath, member]
+    : ['-xOf', packagePath, member]
   const { stdout } = await execFileAsync(executable, args, {
     maxBuffer: 1024 * 1024
   })
-  return JSON.parse(stdout)
+  return stdout
 }
 
 function validateManifest(manifest, packageName) {

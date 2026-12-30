@@ -353,7 +353,7 @@
     {
       "id": "com.twilightecho.provider.jellyfin",
       "name": "Jellyfin 音源",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "description": "连接自己的 Jellyfin 音乐服务器，搜索歌曲、浏览音乐库和歌单。",
       "author": "Px-asen",
       "license": "Apache-2.0",
@@ -383,8 +383,8 @@
         "userServer": true
       },
       "repository": "https://github.com/Px-asen/Twilight-Echo-plugins",
-      "sourceUrl": "packages/Jellyfin%20%E9%9F%B3%E6%BA%90-0.2.1.tep",
-      "checksumSha256": "236638a0de45f9ea8e4034f64a547b157eef758c62d56676aae2f0c317b9cb35",
+      "sourceUrl": "packages/Jellyfin%20%E9%9F%B3%E6%BA%90-0.2.2.tep",
+      "checksumSha256": "f96a19c40ce8893c2dd4bf8f705b739f7aed4dada21fdd93e2c53014a4f4c8db",
       "tags": [
         "provider"
       ],
@@ -393,7 +393,7 @@
     {
       "id": "com.twilightecho.provider.kugou",
       "name": "酷狗音乐音源",
-      "version": "0.4.2",
+      "version": "0.4.3",
       "description": "酷狗每日推荐、私人 FM、飙升榜与 Hi-Res 歌单，支持歌手主页、专辑、搜索、播放、歌词和扫码登录；API 服务内置并仅监听本机。",
       "author": "Px-asen",
       "license": "Apache-2.0",
@@ -439,8 +439,8 @@
       },
       "repository": "https://github.com/Px-asen/Twilight-Echo-plugins",
       "homepage": "https://github.com/Px-asen/Twilight-Echo-plugins",
-      "sourceUrl": "packages/%E9%85%B7%E7%8B%97%E9%9F%B3%E4%B9%90%E9%9F%B3%E6%BA%90-0.4.2.tep",
-      "checksumSha256": "ff597b1c32e7f83404538da92c80670ad50ba49ec6d633e5421cdc90f0b4b249",
+      "sourceUrl": "packages/%E9%85%B7%E7%8B%97%E9%9F%B3%E4%B9%90%E9%9F%B3%E6%BA%90-0.4.3.tep",
+      "checksumSha256": "3b4846b3c35ec0ed0f3ad528f56a3111cb824f5a9a6be52145996ace495312a6",
       "tags": [
         "provider",
         "ui",
@@ -451,7 +451,7 @@
     {
       "id": "com.twilightecho.provider.navidrome",
       "name": "Navidrome 音源",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "description": "连接 Navidrome 音乐服务器，提供搜索、播放、封面、歌词和歌单功能。",
       "author": "Px-asen",
       "license": "Apache-2.0",
@@ -481,8 +481,8 @@
       },
       "repository": "https://github.com/Px-asen/Twilight-Echo-plugins",
       "homepage": "https://github.com/Px-asen/Twilight-Echo-plugins/tree/main/plugins/navidrome-provider",
-      "sourceUrl": "packages/Navidrome%20%E9%9F%B3%E6%BA%90-1.1.1.tep",
-      "checksumSha256": "dd5452a5b1f43e1d0092f3ef55296b9b465e5c40013709a94849f38ec68812fc",
+      "sourceUrl": "packages/Navidrome%20%E9%9F%B3%E6%BA%90-1.1.2.tep",
+      "checksumSha256": "ea493f85ed3542884f013f6c144ae9154b98f1b4dd35df587b8649961aee00d9",
       "tags": [
         "provider"
       ],
@@ -491,7 +491,7 @@
     {
       "id": "com.twilightecho.provider.qishui",
       "name": "汽水音乐音源",
-      "version": "0.5.1",
+      "version": "0.5.2",
       "description": "汽水音乐原生 Provider：发现主页、推荐歌单、个人音乐库、搜索、封面、歌词与播放音源；支持宿主安全扫码登录。",
       "author": "OpenAI",
       "license": "Apache-2.0",
@@ -543,8 +543,8 @@
       },
       "repository": "https://github.com/Px-asen/Twilight-Echo-plugins",
       "homepage": "https://github.com/Px-asen/Twilight-Echo-plugins",
-      "sourceUrl": "packages/%E6%B1%BD%E6%B0%B4%E9%9F%B3%E4%B9%90%E9%9F%B3%E6%BA%90-0.5.1.tep",
-      "checksumSha256": "08e1769ccfde372863a675f7c90dfafb969bcf6c7f724e9bac266154b765e535",
+      "sourceUrl": "packages/%E6%B1%BD%E6%B0%B4%E9%9F%B3%E4%B9%90%E9%9F%B3%E6%BA%90-0.5.2.tep",
+      "checksumSha256": "9a7f79803620ae510d35df741ce7636896ac565e3683f1c4ebbf64a7853fd1f3",
       "tags": [
         "provider",
         "ui"
@@ -554,7 +554,7 @@
     {
       "id": "com.twilightecho.provider.qqmusic",
       "name": "QQ 音乐音源",
-      "version": "0.4.7",
+      "version": "0.4.8",
       "description": "QQ 音乐每日推荐、巅峰飙升榜、热歌榜与精选歌单，支持歌手主页、专辑、搜索、歌词、官方窗口登录和用户歌单。",
       "author": "Px-asen",
       "license": "Apache-2.0",
@@ -597,8 +597,8 @@
       },
       "repository": "https://github.com/Px-asen/Twilight-Echo-plugins",
       "homepage": "https://github.com/Px-asen/Twilight-Echo-plugins",
-      "sourceUrl": "packages/QQ%20%E9%9F%B3%E4%B9%90%E9%9F%B3%E6%BA%90-0.4.7.tep",
-      "checksumSha256": "556bd39bb21ceca742e37e5812731566c56afdc3bd646a21f323740758563321",
+      "sourceUrl": "packages/QQ%20%E9%9F%B3%E4%B9%90%E9%9F%B3%E6%BA%90-0.4.8.tep",
+      "checksumSha256": "1b013b0cd84d0d25be336410ec38e23d0fca037c03432b98fd3fdcf75ca4bd4b",
       "tags": [
         "provider",
         "ui",
@@ -609,7 +609,7 @@
     {
       "id": "com.twilightecho.provider.ytmusic",
       "name": "YouTube Music 音源",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "description": "在 Twilight Echo 流媒体区搜索和播放 YouTube Music 曲库。基于 ytmusicapi 解析逻辑重构，支持搜索、播放、歌词、歌单和用户媒体库。",
       "author": "Px-asen",
       "license": "Apache-2.0",
@@ -650,8 +650,8 @@
       },
       "repository": "https://github.com/Px-asen/Twilight-Echo-plugins",
       "homepage": "https://github.com/Px-asen/Twilight-Echo-plugins",
-      "sourceUrl": "packages/YouTube%20Music%20%E9%9F%B3%E6%BA%90-1.1.1.tep",
-      "checksumSha256": "bce55eb65a64565205b5a95db3ac1397d9ccd1341b803cfecbded5faff095b61",
+      "sourceUrl": "packages/YouTube%20Music%20%E9%9F%B3%E6%BA%90-1.1.2.tep",
+      "checksumSha256": "08335c3704d7bb021e7980a33fd6398716a0dc259f0bb2c591b701bf26c113cc",
       "tags": [
         "provider",
         "ui",

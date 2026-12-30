@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { generatePluginIndex } from './generate-index.mjs'
+import { generatePluginIndex, readPackageText } from './generate-index.mjs'
 import { localPackageName, packageFileName } from './package-name.cjs'
 
 // The host repo checkout name varies per machine; TWILIGHT_ECHO_ROOT matches
@@ -72,11 +72,10 @@ test('packs and indexes declarative themes with their stylesheet and icon', asyn
   const index = await generatePluginIndex({ repoRoot: root, write: true })
   assert.equal(index.plugins[0].id, themeManifest.id)
   assert.deepEqual(index.plugins[0].tags, ['theme'])
-  const tar = process.platform === 'win32' ? 'C:/Windows/System32/tar.exe' : 'tar'
   const archive = join(root, 'packages', '音乐主题 #1-1.2.3.tep')
   assert.equal(index.plugins[0].sourceUrl, `packages/${encodeURIComponent('音乐主题 #1-1.2.3.tep')}`)
   for (const file of ['theme.css', 'icons/theme.svg']) {
-    const { stdout } = await promisify(execFile)(tar, ['-xOf', archive, file])
+    const stdout = await readPackageText(archive, file)
     assert.equal(stdout, await readFile(join(pluginDir, file), 'utf8'))
   }
   await generatePluginIndex({ repoRoot: root, validateOnly: true })
