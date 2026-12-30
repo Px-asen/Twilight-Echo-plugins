@@ -185,6 +185,16 @@ test('search and playlist pagination map tracks and preserve server-scoped ident
     assert.equal(allTracks.length, 101)
     assert.equal((await provider.fetchPlaylistTracks('@all')).length, allTracks.length)
     assert.equal((await provider.fetchPlaylistTracks('@favorite')).length, 101)
+    for (const id of ['p1', '@all', '@favorite']) {
+      const start = calls.length
+      const first = await provider.fetchPlaylistTracksPage(id, 0, 100)
+      assert.equal(calls.length, start + 1)
+      assert.equal(first.tracks.length, 100)
+      assert.equal(first.hasMore, true)
+      const last = await provider.fetchPlaylistTracksPage(id, first.nextOffset, 100)
+      assert.equal(last.tracks.length, 1)
+      assert.equal(last.hasMore, false)
+    }
     assert.equal(calls.at(-1).url.searchParams.get('IsFavorite'), 'true')
     await assert.rejects(provider.getPlaybackUrl({ id: 'jellyfin:other:10' }), /另一台/)
   }))

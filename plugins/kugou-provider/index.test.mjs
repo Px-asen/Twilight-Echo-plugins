@@ -1038,7 +1038,16 @@ test('playlist details continue past unavailable songs to fetch every page', asy
       return jsonResponse({ data: { count: 51, songs } })
     },
     async () => {
-      const tracks = await harness.provider.current.fetchPlaylistTracks('collection_3_123_10_0')
+      const id = 'collection_3_123_10_0'
+      const first = await harness.provider.current.fetchPlaylistTracksPage(id, 0, 200)
+      assert.deepEqual(pages, [1])
+      assert.equal(first.tracks.length, 49)
+      assert.equal(first.nextOffset, 50)
+      const last = await harness.provider.current.fetchPlaylistTracksPage(id, first.nextOffset, 200)
+      assert.equal(last.hasMore, false)
+      assert.equal(last.tracks[0].title, '最后一首')
+      pages.length = 0
+      const tracks = await harness.provider.current.fetchPlaylistTracks(id)
       assert.deepEqual(pages, [1, 2])
       assert.equal(tracks.length, 50)
       assert.equal(tracks.at(-1).title, '最后一首')

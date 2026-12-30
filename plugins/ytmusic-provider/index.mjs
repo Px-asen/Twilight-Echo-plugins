@@ -707,25 +707,6 @@ function getContinuationToken(results) {
   return null
 }
 
-async function getContinuations2025(results, limit, requestFunc, parseFunc) {
-  const items = []
-  let contents = results.contents || results
-  let continuationToken = getContinuationToken(contents)
-
-  while (continuationToken && (limit === null || items.length < limit)) {
-    const response = await requestFunc({ continuation: continuationToken })
-    const continuationItems = nav(response, CONTINUATION_ITEMS, true)
-    if (!continuationItems) break
-
-    const newContents = parseFunc(continuationItems)
-    if (newContents.length === 0) break
-    items.push(...newContents)
-    continuationToken = getContinuationToken(continuationItems)
-  }
-
-  return items
-}
-
 // Old-style continuations (ported from continuations.py get_continuations)
 // Used by search (musicShelfContinuation) and library (gridContinuation)
 async function getContinuationsOld(results, continuationType, limit, requestFunc, parseFunc) {
@@ -817,6 +798,7 @@ export async function activate(context) {
     getPlaybackUrl,
     getLyrics,
     fetchPlaylistTracks,
+    fetchPlaylistTracksPage,
     fetchUserLibrary,
     checkLogin,
     getProfile,
@@ -849,6 +831,7 @@ export async function deactivate() {
   proxyTokens.clear()
   streamUrlCache.clear()
   playlistTrackCache.clear()
+  playlistPages = new Map()
   innertubeConfig = null
   playerCache = null
   oauthToken = null
@@ -1061,6 +1044,7 @@ async function handleSettingsRequest(request, response) {
       playerCache = null
       streamUrlCache.clear()
       playlistTrackCache.clear()
+      playlistPages = new Map()
     }
 
     if (hasOauthClientInput) {
@@ -1743,18 +1727,48 @@ async function fetchUserLibrary() {
   }
 }
 
-async function fetchPlaylistTracks(playlistId, force = false) {
-  const cacheKey = String(playlistId)
-  if (!force && playlistTrackCache.has(cacheKey)) {
-    return playlistTrackCache.get(cacheKey)
-  }
+// Keep upstream continuation tokens private. Numeric handles let independent
+// browse sessions for the same playlist coexist, including during refresh.
+let playlistPages = new Map()
+let nextHandle = 0
 
+async function fetchPlaylistTracksPage(playlistId, offset = 0, limit = 100, force = false, context) {
+  const id = String(playlistId)
+  const pages = playlistPages
+  const state = pages.get(offset)
+  if (offset && state?.id !== id) throw new Error('歌单分页已过期，请刷新')
+  const size = Math.min(200, Math.max(1, Math.floor(limit)))
+  context?.signal?.throwIfAborted?.()
+  const page = state?.rest?.length
+    ? { tracks: state.rest, next: state.next }
+    : await readPlaylistPage(id, state?.next || '', size)
+  context?.signal?.throwIfAborted?.()
+  if (pages !== playlistPages) throw new Error('歌单账号已切换')
+  const tracks = page.tracks.slice(0, size)
+  const rest = page.tracks.slice(size)
+  const hasMore = Boolean(rest.length || page.next)
+  const nextOffset = hasMore ? ++nextHandle : offset + tracks.length
+  if (hasMore) {
+    pages.set(nextOffset, { id, next: page.next, rest })
+    if (pages.size > 256) pages.delete(pages.keys().next().value)
+  }
+  return { tracks, total: null, nextOffset, hasMore }
+}
+
+async function readPlaylistPage(playlistId, cursor) {
   const cookie = await getCookie()
   if (playlistId === 'LM' && !getSapisid(cookie)) {
     throw new Error(COOKIE_LIBRARY_LOGIN_MESSAGE)
   }
 
-  const tracks = []
+  if (cursor) {
+    const response = await innertubePost('browse', { continuation: cursor })
+    const items = nav(response, CONTINUATION_ITEMS, true)
+    if (!Array.isArray(items)) throw new Error('YouTube Music 歌单续页无效')
+    const next = getContinuationToken(items)
+    if (next === cursor) throw new Error('YouTube Music 歌单分页未前进')
+    return { tracks: parsePlaylistItems(items).map(normalizeTrack).filter(Boolean), next }
+  }
   const validatedId = validatePlaylistId(playlistId)
   const browseId = playlistId === 'LM' ? 'LM' : `VL${validatedId}`
 
@@ -1773,36 +1787,25 @@ async function fetchPlaylistTracks(playlistId, force = false) {
     // Try musicShelfRenderer (for liked songs)
     contentData = nav(data, [...SINGLE_COLUMN_TAB, ...SECTION_LIST_ITEM, ...MUSIC_SHELF], true)
   }
+  const items = contentData?.contents || []
+  return { tracks: parsePlaylistItems(items).map(normalizeTrack).filter(Boolean), next: getContinuationToken(items) }
+}
 
-  if (!contentData) {
-    playlistTrackCache.set(cacheKey, tracks)
-    return tracks
+async function fetchPlaylistTracks(playlistId, force = false) {
+  const cacheKey = String(playlistId)
+  if (!force && playlistTrackCache.has(cacheKey)) {
+    return playlistTrackCache.get(cacheKey)
   }
 
-  // Parse initial tracks
-  if (contentData.contents) {
-    tracks.push(...parsePlaylistItems(contentData.contents))
-  }
-
-  // Fetch continuations
-  const requestFunc = async (body) => innertubePost('browse', body)
-  const parseFunc = (contents) => parsePlaylistItems(contents)
-
-  try {
-    const continuationTracks = await getContinuations2025(
-      contentData,
-      500,
-      requestFunc,
-      parseFunc
-    )
-    tracks.push(...continuationTracks)
-  } catch (err) {
-    logWarn(`Continuation fetch failed: ${errorToMessage(err)}`)
-  }
-
-  const normalizedTracks = tracks.map(normalizeTrack)
-  playlistTrackCache.set(cacheKey, normalizedTracks)
-  return normalizedTracks
+  const tracks = []
+  let cursor = ''
+  do {
+    const page = await readPlaylistPage(playlistId, cursor)
+    tracks.push(...page.tracks)
+    cursor = page.next
+  } while (cursor)
+  playlistTrackCache.set(cacheKey, tracks)
+  return tracks
 }
 
 // ─── Login / Auth ───────────────────────────────────────────────────────
@@ -1936,6 +1939,7 @@ async function logout() {
   playerCache = null
   streamUrlCache.clear()
   playlistTrackCache.clear()
+  playlistPages = new Map()
 }
 
 // ─── OAuth 2.0 Device Code Grant ────────────────────────────────────────

@@ -8,8 +8,12 @@ const USERNAME_KEY = 'username'
 const PASSWORD_KEY = 'password'
 
 let contextRef = null
+// Subsonic getPlaylist has no range parameter. Reuse the same response for
+// subsequent windows, but start a new snapshot when page zero is requested.
+let playlistSnapshots = new Map()
 
 export async function activate(context) {
+  playlistSnapshots = new Map()
   contextRef = context
   await context.twilight.providers.register({
     id: PROVIDER_ID,
@@ -44,6 +48,7 @@ export async function activate(context) {
 }
 
 export function deactivate() {
+  playlistSnapshots = new Map()
   contextRef = null
 }
 
@@ -257,10 +262,12 @@ export async function loginWithServer(serverUrl, username, password, context) {
   await settings.set(SERVER_URL_KEY, config.serverUrl)
   await settings.set(USERNAME_KEY, config.username)
   await settings.set(PASSWORD_KEY, config.password)
+  playlistSnapshots = new Map()
   return { loggedIn: true, profile: profileFromUser(response.user) }
 }
 
 export async function logout() {
+  playlistSnapshots = new Map()
   const settings = getContext().settings
   await settings.delete(SERVER_URL_KEY)
   await settings.delete(USERNAME_KEY)
@@ -420,8 +427,19 @@ export async function fetchPlaylistTracksPage(
   force = false,
   context
 ) {
-  const tracks = await fetchPlaylistTracks(playlistId, force, context)
   const { start, size } = pageWindow(limit, offset)
+  const snapshots = playlistSnapshots
+  const config = await getConfig()
+  if (!config) throw new Error('请先登录 Navidrome')
+  const key = JSON.stringify([config.serverUrl, config.username, String(playlistId)])
+  let tracks = start && snapshots.get(key)
+  if (!tracks) {
+    tracks = await fetchPlaylistTracks(playlistId, force, context)
+    if (snapshots !== playlistSnapshots) throw new Error('Navidrome 账号已切换')
+  }
+  snapshots.delete(key)
+  if (start + size < tracks.length) snapshots.set(key, tracks)
+  if (snapshots.size > 4) snapshots.delete(snapshots.keys().next().value)
   const page = tracks.slice(start, start + size)
   return {
     tracks: page,

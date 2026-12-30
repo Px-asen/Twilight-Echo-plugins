@@ -1807,3 +1807,40 @@ test('propagates cancellation and clears the proxy during deactivation', async (
   await deactivate()
   await assert.rejects(() => harness.provider.current.searchSongs('after-stop'), /尚未激活/)
 })
+
+test('reads QQ playlist pages without dropping unavailable import occurrences', async () => {
+  const harness = await startPlugin({ disclaimer: { disclaimerVersion: CONSENT_VERSION } })
+  await withFetch(
+    async (_input, options) => {
+      const body = JSON.parse(options.body)
+      assert.equal(body.req_0.method, 'CgiGetDiss')
+      assert.equal(body.req_0.param.song_begin, 100)
+      assert.equal(body.req_0.param.song_num, 2)
+      return jsonResponse({
+        code: 0,
+        req_0: {
+          code: 0,
+          data: {
+            songnum: 102,
+            songlist: [
+              { id: 21, mid: 'mid-21', title: '可播放歌曲', singer: [{ name: '歌手' }] },
+              { title: '缺少标识的条目' }
+            ]
+          }
+        }
+      })
+    },
+    async () => {
+      const page = await harness.provider.current.fetchPlaylistTracksPage('7011264340', 100, 2)
+      assert.equal(page.total, 102)
+      assert.equal(page.nextOffset, 102)
+      assert.equal(page.hasMore, false)
+      assert.deepEqual(page.tracks.map(track => track.id), ['qq:mid-21'])
+
+      const imported = await harness.provider.current.readPlaylistImportPage('7011264340', 100, 2)
+      assert.equal(imported.songs.length, 2)
+      assert.equal(imported.songs[0].platformId, 'mid-21')
+      assert.equal(imported.songs[1].unavailableReason, '缺少歌曲标识')
+    }
+  )
+})
